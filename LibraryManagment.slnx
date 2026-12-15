@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/LibraryManagment.Server/" />
+  <Project Path="LibrarayManagment.Repository/LibrarayManagment.Repository.csproj" />
+  <Project Path="LibrarayManagment.Service/LibrarayManagment.Service.csproj" />
+  <Project Path="librarymanagment.client/librarymanagment.client.esproj">
+    <Build />
+    <Deploy />
+  </Project>
+  <Project Path="LibraryManagment.Server/LibraryManagment.Server.csproj" />
+</Solution>

@@ -1,0 +1,59 @@
+{
+  // See https://go.microsoft.com/fwlink/?LinkId=733558
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build: server",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "${workspaceFolder}/LibraryManagment.Server/LibraryManagment.Server.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "client: start",
+      "type": "npm",
+      "script": "start",
+      "path": "librarymanagment.client",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "typescript",
+        "pattern": "$tsc",
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Changes detected|Building\\.\\.\\.",
+          "endsPattern": "bundle generation (complete|failed)"
+        }
+      }
+    },
+    {
+      // Runs after a browser debug session ends: stops the Angular dev server.
+      // Resolving ${input:terminateClient} runs VS Code's "terminate task" command.
+      "label": "client: stop",
+      "type": "shell",
+      "command": "echo ${input:terminateClient}",
+      "problemMatcher": [],
+      "presentation": { "reveal": "never", "close": true }
+    },
+    {
+      "label": "client: test",
+      "type": "npm",
+      "script": "test",
+      "path": "librarymanagment.client",
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "terminateClient",
+      "type": "command",
+      "command": "workbench.action.tasks.terminate",
+      "args": "client: start"
+    }
+  ]
+}
