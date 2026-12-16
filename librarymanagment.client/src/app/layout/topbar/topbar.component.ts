@@ -20,24 +20,36 @@ import { ThemeService } from '../../core/services/theme.service';
       <div class="topbar-actions">
         <button
           type="button"
-          class="theme-btn"
+          class="theme-switch"
+          role="switch"
+          [attr.aria-checked]="themeService.isDark()"
           [attr.aria-label]="themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+          [class.dark]="themeService.isDark()"
           (click)="themeService.toggle()">
-          <span>{{ themeService.isDark() ? '☀ Light' : '☾ Dark' }}</span>
+          <span class="theme-track">
+            <span class="theme-thumb">
+              <svg *ngIf="!themeService.isDark()" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+              </svg>
+              <svg *ngIf="themeService.isDark()" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+              </svg>
+            </span>
+          </span>
         </button>
 
         <div class="menu-anchor">
           <button type="button" class="profile-trigger" (click)="toggleMenu('profile')">
             <div class="avatar">{{ userInitials() }}</div>
             <div class="profile-info">
-              <div class="profile-name">{{ authService.currentUser()?.email || 'Guest' }}</div>
-              <div class="profile-role">{{ authService.isAuthenticated() ? 'Signed in' : 'Not signed in' }}</div>
+              <div class="profile-name">{{ displayName() }}</div>
+              <div class="profile-role">{{ authService.roleLabel() }}</div>
             </div>
             <span class="chevron" [class.rotated]="openMenu() === 'profile'">⌄</span>
           </button>
 
           <div class="origin-menu" [class.open]="openMenu() === 'profile'">
-            <div class="menu-title">{{ authService.currentUser()?.email || 'Account' }}</div>
+            <div class="menu-title">{{ displayName() }}</div>
             <a
               *ngIf="!authService.isAuthenticated()"
               [routerLink]="['/', tenantService.currentTenantSlug(), 'login']"
@@ -87,18 +99,55 @@ import { ThemeService } from '../../core/services/theme.service';
       align-items: center;
       gap: 14px;
     }
-    .theme-btn {
-      border: 1px solid var(--border-color, #E6E3DC);
-      background: var(--bg-card, #FFFFFF);
-      color: var(--text-primary, #1C1B18);
-      border-radius: 999px;
-      padding: 6px 13px;
-      font-size: 12.5px;
-      font-weight: 600;
+    .theme-switch {
+      border: none;
+      background: transparent;
+      padding: 0;
       cursor: pointer;
-      transition: transform 0.16s ease, background 0.2s ease;
+      display: inline-flex;
+      align-items: center;
     }
-    .theme-btn:active { transform: scale(0.95); }
+    .theme-track {
+      position: relative;
+      width: 52px;
+      height: 28px;
+      border-radius: 999px;
+      background: #E8E5DD;
+      border: 1px solid var(--border-color, #DCD8CE);
+      transition: background 0.3s ease, border-color 0.3s ease;
+      display: flex;
+      align-items: center;
+      padding: 2px;
+      box-sizing: border-box;
+    }
+    .theme-switch.dark .theme-track {
+      background: #1C2E26;
+      border-color: #2E4B3E;
+    }
+    .theme-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      color: #D97706;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+      transform: translateX(0);
+      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease, color 0.3s ease;
+    }
+    .theme-switch.dark .theme-thumb {
+      transform: translateX(24px);
+      background: #0F1A15;
+      color: #D9F2B4;
+    }
+    .theme-switch:active .theme-thumb {
+      width: 26px;
+    }
+    .theme-switch.dark:active .theme-thumb {
+      transform: translateX(20px);
+    }
     .menu-anchor { position: relative; }
     .profile-trigger {
       display: flex;
@@ -203,9 +252,18 @@ export class TopbarComponent {
     this.openMenu.set(this.openMenu() === menu ? null : menu);
   }
 
+  displayName(): string {
+    return (
+      this.authService.currentUser()?.email ||
+      this.authService.jwtEmail() ||
+      (this.authService.isAuthenticated() ? this.authService.roleLabel() : 'Guest')
+    );
+  }
+
   userInitials(): string {
-    const email = this.authService.currentUser()?.email;
-    return email ? email.slice(0, 2).toUpperCase() : 'GU';
+    const name = this.authService.currentUser()?.email || this.authService.jwtEmail();
+    if (name) return name.slice(0, 2).toUpperCase();
+    return this.authService.isAuthenticated() ? 'ME' : 'GU';
   }
 
   signOut(): void {

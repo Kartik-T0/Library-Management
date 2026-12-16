@@ -19,23 +19,45 @@ export class AuthService {
   private readonly ACCESS_KEY = 'folio_access_token';
   private readonly REFRESH_KEY = 'folio_refresh_token';
 
-  readonly accessToken = signal<string | null>(localStorage.getItem(this.ACCESS_KEY));
+  readonly accessToken = signal<string | null>(sessionStorage.getItem(this.ACCESS_KEY));
   readonly currentUser = signal<AuthUserMe | null>(null);
   readonly isAuthenticated = computed(() => !!this.accessToken());
 
-  readonly permissions = computed<Set<string>>(() => {
+  private readonly jwtPayload = computed<Record<string, unknown> | null>(() => {
     const token = this.accessToken();
-    if (!token) return new Set<string>();
+    if (!token) return null;
     try {
       const payloadJson = atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
-      const payload = JSON.parse(payloadJson) as Record<string, unknown>;
-      const raw = payload['permission'];
-      if (Array.isArray(raw)) return new Set(raw.map(String));
-      if (typeof raw === 'string') return new Set([raw]);
-      return new Set<string>();
+      return JSON.parse(payloadJson) as Record<string, unknown>;
     } catch {
-      return new Set<string>();
+      return null;
     }
+  });
+
+  readonly jwtEmail = computed<string | null>(() => {
+    const p = this.jwtPayload();
+    const email = p?.['email'];
+    return typeof email === 'string' && email.length > 0 ? email : null;
+  });
+
+  readonly roleLabel = computed<string>(() => {
+    if (!this.isAuthenticated()) return 'Not signed in';
+    const p = this.jwtPayload();
+    const rawRole = p?.['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? p?.['role'];
+    const role = Array.isArray(rawRole) ? String(rawRole[0] ?? '') : typeof rawRole === 'string' ? rawRole : '';
+    if (role === 'TenantAdmin') return 'Tenant Admin';
+    if (role === 'Librarian') return 'Librarian';
+    if (role === 'Member') return 'Member';
+    return role || 'Member';
+  });
+
+  readonly permissions = computed<Set<string>>(() => {
+    const payload = this.jwtPayload();
+    if (!payload) return new Set<string>();
+    const raw = payload['permission'];
+    if (Array.isArray(raw)) return new Set(raw.map(String));
+    if (typeof raw === 'string') return new Set([raw]);
+    return new Set<string>();
   });
 
   hasPermission(permission: string): boolean {
@@ -67,14 +89,14 @@ export class AuthService {
   }
 
   refresh(): Observable<AuthTokensResponse> {
-    const refreshToken = localStorage.getItem(this.REFRESH_KEY) ?? '';
+    const refreshToken = sessionStorage.getItem(this.REFRESH_KEY) ?? '';
     return this.http.post<AuthTokensResponse>('/api/auth/refresh', { refreshToken }).pipe(
       tap((res) => this.saveTokens(res))
     );
   }
 
   logout(): Observable<unknown> {
-    const refreshToken = localStorage.getItem(this.REFRESH_KEY) ?? '';
+    const refreshToken = sessionStorage.getItem(this.REFRESH_KEY) ?? '';
     return this.http.post('/api/auth/logout', { refreshToken }).pipe(
       tap(() => this.clearTokens())
     );
@@ -95,19 +117,19 @@ export class AuthService {
   }
 
   getRefreshToken(): string | null {
-    return localStorage.getItem(this.REFRESH_KEY);
+    return sessionStorage.getItem(this.REFRESH_KEY);
   }
 
   clearTokens(): void {
-    localStorage.removeItem(this.ACCESS_KEY);
-    localStorage.removeItem(this.REFRESH_KEY);
+    sessionStorage.removeItem(this.ACCESS_KEY);
+    sessionStorage.removeItem(this.REFRESH_KEY);
     this.accessToken.set(null);
     this.currentUser.set(null);
   }
 
   private saveTokens(res: AuthTokensResponse): void {
-    localStorage.setItem(this.ACCESS_KEY, res.accessToken);
-    localStorage.setItem(this.REFRESH_KEY, res.refreshToken);
+    sessionStorage.setItem(this.ACCESS_KEY, res.accessToken);
+    sessionStorage.setItem(this.REFRESH_KEY, res.refreshToken);
     this.accessToken.set(res.accessToken);
     this.loadMe().subscribe({ error: () => {} });
   }

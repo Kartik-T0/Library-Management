@@ -83,37 +83,44 @@ interface MemberOption {
       </form>
 
       <div class="card">
-        <h3 class="section-title">Active &amp; past holds</h3>
-        <table class="holds-table" *ngIf="!loading(); else skel">
-          <thead>
-            <tr>
-              <th>Book</th>
-              <th>Member</th>
-              <th>Placed</th>
-              <th>Assigned Copy</th>
-              <th>Expires</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let h of holds()">
-              <td class="title">{{ h.bookTitle }}</td>
-              <td>{{ h.memberName }}</td>
-              <td>{{ h.placedOnUtc | date:'mediumDate' }}</td>
-              <td class="mono">{{ h.assignedBarcode || '—' }}</td>
-              <td>{{ h.expiresOnUtc ? (h.expiresOnUtc | date:'mediumDate') : '—' }}</td>
-              <td><span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
-              <td class="actions">
-                <app-hold-button
-                  *ngIf="h.status === 'Waiting' || h.status === 'ReadyForPickup'"
-                  label="Hold to cancel"
-                  confirmedLabel="✓ Cancelled"
-                  (confirmedAction)="cancelHold(h.id)" />
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <h3 class="section-title">{{ authService.hasPermission('holds.manage') ? 'Active & past holds' : 'Your hold status' }}</h3>
+        <ng-container *ngIf="!loading(); else skel">
+          <div class="empty-state" *ngIf="visibleHolds().length === 0">
+            {{ authService.hasPermission('holds.manage')
+              ? 'No holds found.'
+              : 'You have no active holds right now. Click "+ Place hold" or choose a book below to place one.' }}
+          </div>
+          <table class="holds-table" *ngIf="visibleHolds().length > 0">
+            <thead>
+              <tr>
+                <th>Book</th>
+                <th *ngIf="authService.hasPermission('holds.manage')">Member</th>
+                <th>Placed</th>
+                <th>Assigned Copy</th>
+                <th>Expires</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let h of visibleHolds()">
+                <td class="title">{{ h.bookTitle }}</td>
+                <td *ngIf="authService.hasPermission('holds.manage')">{{ h.memberName }}</td>
+                <td>{{ h.placedOnUtc | date:'mediumDate' }}</td>
+                <td class="mono">{{ h.assignedBarcode || '—' }}</td>
+                <td>{{ h.expiresOnUtc ? (h.expiresOnUtc | date:'mediumDate') : '—' }}</td>
+                <td><span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
+                <td class="actions">
+                  <app-hold-button
+                    *ngIf="h.status === 'Waiting' || h.status === 'ReadyForPickup'"
+                    label="Hold to cancel"
+                    confirmedLabel="✓ Cancelled"
+                    (confirmedAction)="cancelHold(h.id)" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </ng-container>
 
         <ng-template #skel>
           <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
@@ -187,6 +194,7 @@ interface MemberOption {
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
+    .empty-state { padding: 18px 14px; text-align: center; color: #6E6C64; font-size: 13.5px; background: #FAF9F6; border: 1px dashed #E2DFD7; border-radius: 10px; }
   `]
 })
 export class HoldsComponent implements OnInit {
@@ -201,6 +209,13 @@ export class HoldsComponent implements OnInit {
   bookFilter = '';
   selectedBookId = '';
   selectedMemberId = '';
+
+  readonly visibleHolds = computed(() => {
+    if (this.authService.hasPermission('holds.manage')) {
+      return this.holds();
+    }
+    return this.holds().filter((h) => h.status === 'Waiting' || h.status === 'ReadyForPickup');
+  });
 
   readonly filteredBooks = computed(() => {
     const q = this.bookFilter.trim().toLowerCase();

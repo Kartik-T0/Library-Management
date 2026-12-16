@@ -36,8 +36,12 @@ interface MemberOption {
       <div class="page-header">
         <div>
           <div class="eyebrow"><span class="dot"></span> Billing</div>
-          <h1>Fines &amp; payments</h1>
-          <p class="subtitle">Track overdue charges, record desk cash payments, and manage waivers (INR).</p>
+          <h1>{{ authService.hasPermission('fines.manage') ? 'Fines & payments' : 'Your fines' }}</h1>
+          <p class="subtitle">
+            {{ authService.hasPermission('fines.manage')
+              ? 'Track overdue charges, record desk cash payments, and manage waivers (INR).'
+              : 'View your overdue charges and payment status (INR).' }}
+          </p>
         </div>
         <button *ngIf="authService.hasPermission('fines.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
           {{ showAdd() ? 'Close' : '+ Charge fine' }}
@@ -77,39 +81,46 @@ interface MemberOption {
       </form>
 
       <div class="card">
-        <table class="fines-table" *ngIf="!loading(); else skel">
-          <thead>
-            <tr>
-              <th>Member</th>
-              <th>Reason</th>
-              <th>Total</th>
-              <th>Paid</th>
-              <th>Balance</th>
-              <th>Status</th>
-              <th *ngIf="authService.hasPermission('fines.manage')">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr *ngFor="let f of fines()">
-              <td>
-                <div class="name">{{ f.memberName }}</div>
-                <div class="sub" *ngIf="f.notes">{{ f.notes }}</div>
-                <div class="sub" *ngIf="f.waiverReason">Waiver: {{ f.waiverReason }}</div>
-              </td>
-              <td>{{ f.reason }}</td>
-              <td>₹{{ f.amount | number:'1.2-2' }}</td>
-              <td>₹{{ f.paidAmount | number:'1.2-2' }}</td>
-              <td class="bold">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
-              <td><span class="pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
-              <td class="actions" *ngIf="authService.hasPermission('fines.manage')">
-                <ng-container *ngIf="f.status === 'Unpaid' || f.status === 'PartiallyPaid'">
-                  <button type="button" class="mini-btn" (click)="payFine(f)">Pay</button>
-                  <button type="button" class="mini-btn warn" (click)="waiveFine(f)">Waive</button>
-                </ng-container>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <ng-container *ngIf="!loading(); else skel">
+          <div class="empty-state" *ngIf="fines().length === 0">
+            {{ authService.hasPermission('fines.manage') ? 'There are no fines recorded.' : 'There is no fine on your account.' }}
+          </div>
+          <table class="fines-table" *ngIf="fines().length > 0">
+            <thead>
+              <tr>
+                <th *ngIf="authService.hasPermission('fines.manage')">Member</th>
+                <th *ngIf="!authService.hasPermission('fines.manage')">Details</th>
+                <th>Reason</th>
+                <th>Total</th>
+                <th>Paid</th>
+                <th>Balance</th>
+                <th>Status</th>
+                <th *ngIf="authService.hasPermission('fines.manage')">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let f of fines()">
+                <td>
+                  <div class="name" *ngIf="authService.hasPermission('fines.manage')">{{ f.memberName }}</div>
+                  <div class="sub" *ngIf="f.notes">{{ f.notes }}</div>
+                  <div class="sub" *ngIf="f.waiverReason">Waiver: {{ f.waiverReason }}</div>
+                  <div class="sub" *ngIf="!authService.hasPermission('fines.manage') && !f.notes && !f.waiverReason">—</div>
+                </td>
+                <td>{{ f.reason }}</td>
+                <td>₹{{ f.amount | number:'1.2-2' }}</td>
+                <td>₹{{ f.paidAmount | number:'1.2-2' }}</td>
+                <td class="bold">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
+                <td><span class="pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
+                <td class="actions" *ngIf="authService.hasPermission('fines.manage')">
+                  <ng-container *ngIf="f.status === 'Unpaid' || f.status === 'PartiallyPaid'">
+                    <button type="button" class="mini-btn" (click)="payFine(f)">Pay</button>
+                    <button type="button" class="mini-btn warn" (click)="waiveFine(f)">Waive</button>
+                  </ng-container>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </ng-container>
 
         <ng-template #skel>
           <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
@@ -148,6 +159,7 @@ interface MemberOption {
     .alert { padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
+    .empty-state { padding: 18px 14px; text-align: center; color: #6E6C64; font-size: 13.5px; background: #FAF9F6; border: 1px dashed #E2DFD7; border-radius: 10px; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
   `]
 })

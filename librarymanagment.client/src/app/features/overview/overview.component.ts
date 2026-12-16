@@ -2,7 +2,6 @@ import { AfterViewInit, Component, ElementRef, OnInit, QueryList, ViewChildren, 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
-import { ProgressButtonComponent } from '../../shared/ui/progress-button.component';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
@@ -31,7 +30,6 @@ interface LoanRow {
     CommonModule,
     FormsModule,
     VelocityTiltDirective,
-    ProgressButtonComponent,
     HoldButtonComponent,
     MagneticDirective
   ],
@@ -44,7 +42,9 @@ interface LoanRow {
           <p class="subtitle">Your collection, community, and circulation at a glance.</p>
         </div>
         <div class="date-pill">
-          <span>📅</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
           <span>{{ todayLabel }}</span>
         </div>
       </div>
@@ -56,7 +56,6 @@ interface LoanRow {
           <p>
             Keep stories moving. Manage checkouts, track returns, and connect readers with their next favorite book.
           </p>
-          <app-progress-button label="+ New checkout →" doneLabel="Checkout ready" />
         </div>
         <div class="hero-art" aria-hidden="true">
           <svg width="220" height="145" viewBox="0 0 220 145" fill="none">
@@ -88,7 +87,11 @@ interface LoanRow {
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Total books</span>
-              <span class="stat-icon green">📖</span>
+              <span class="stat-icon green">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+                </svg>
+              </span>
             </div>
             <div class="stat-value">8</div>
             <div class="stat-sub">Titles in the catalog</div>
@@ -96,7 +99,11 @@ interface LoanRow {
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Library members</span>
-              <span class="stat-icon purple">👥</span>
+              <span class="stat-icon purple">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+              </span>
             </div>
             <div class="stat-value">6</div>
             <div class="stat-sub">Registered readers</div>
@@ -104,7 +111,11 @@ interface LoanRow {
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Active borrows</span>
-              <span class="stat-icon blue">⇄</span>
+              <span class="stat-icon blue">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+                </svg>
+              </span>
             </div>
             <div class="stat-value">{{ onLoanCount() }}</div>
             <div class="stat-sub">Books borrowed</div>
@@ -112,7 +123,11 @@ interface LoanRow {
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Overdue books</span>
-              <span class="stat-icon amber">🕒</span>
+              <span class="stat-icon amber">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </span>
             </div>
             <div class="stat-value">{{ overdueCount() }}</div>
             <div class="stat-sub">Past their due date</div>
@@ -152,7 +167,9 @@ interface LoanRow {
 
           <div class="table-actions">
             <div class="search-loans" [class.expanded]="loanSearchFocused()">
-              <span>🔍</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#78766E;flex-shrink:0;" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+              </svg>
               <input
                 type="text"
                 [(ngModel)]="searchQuery"
