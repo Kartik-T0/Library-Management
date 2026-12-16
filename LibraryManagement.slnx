@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="LibrarayManagment.Core/LibrarayManagment.Core.csproj" />
+  <Project Path="LibrarayManagment.Repository/LibrarayManagment.Repository.csproj" />
+  <Project Path="LibrarayManagment.Service/LibrarayManagment.Service.csproj" />
+  <Project Path="LibraryManagement.Tests/LibraryManagement.Tests.csproj" />
+  <Project Path="librarymanagment.client/librarymanagment.client.esproj" />
+  <Project Path="LibraryManagment.Server/LibraryManagment.Server.csproj" />
+</Solution>

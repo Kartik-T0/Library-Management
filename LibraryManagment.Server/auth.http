@@ -1,0 +1,69 @@
+@baseUrl = http://localhost:5099
+@tenant = central
+
+### 1. Register under central
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "email": "alice@central.org",
+  "password": "Password1",
+  "firstName": "Alice",
+  "lastName": "Reader"
+}
+
+### 2. Login under central
+# @name login
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "email": "alice@central.org",
+  "password": "Password1"
+}
+
+### 3. Call protected /me (should return 200 with token, 401 without)
+GET {{baseUrl}}/api/auth/me
+X-Tenant: {{tenant}}
+Authorization: Bearer {{login.response.body.accessToken}}
+
+### 4. Refresh token (rotates refresh token)
+# @name refresh
+POST {{baseUrl}}/api/auth/refresh
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "refreshToken": "{{login.response.body.refreshToken}}"
+}
+
+### 5. Logout (revokes refresh token)
+POST {{baseUrl}}/api/auth/logout
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "refreshToken": "{{refresh.response.body.refreshToken}}"
+}
+
+### 6. Forgot password (token logged to API console in Development)
+POST {{baseUrl}}/api/auth/forgot-password
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "email": "alice@central.org"
+}
+
+### 7. Reset password (paste token from console)
+POST {{baseUrl}}/api/auth/reset-password
+Content-Type: application/json
+X-Tenant: {{tenant}}
+
+{
+  "email": "alice@central.org",
+  "token": "<PASTE_TOKEN_FROM_CONSOLE>",
+  "newPassword": "Password2"
+}

@@ -1,0 +1,223 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using LibrarayManagment.Core.Entities;
+using LibrarayManagment.Core.Interfaces;
+using LibrarayManagment.Repository.Data;
+using LibrarayManagment.Service.Interfaces;
+using LibrarayManagment.Service.Options;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+
+namespace LibrarayManagment.Service.Services;
+
+public class AuthService(
+    UserManager<AppUser> userManager,
+    LibraryDbContext db,
+    ITenantContext tenantContext,
+    IOptions<JwtOptions> jwtOptions) : IAuthService
+{
+    private readonly JwtOptions _jwt = jwtOptions.Value;
+
+    public async Task<AuthResult<AuthTokensResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
+    {
+        if (tenantContext.CurrentTenantId is not Guid tenantId)
+        {
+            return AuthResult<AuthTokensResponse>.Fail("Tenant context is missing.", 400);
+        }
+
+        var user = new AppUser
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            UserName = request.Email.Trim(),
+            Email = request.Email.Trim(),
+            FirstName = request.FirstName.Trim(),
+            LastName = request.LastName.Trim(),
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        var result = await userManager.CreateAsync(user, request.Password);
+        if (!result.Succeeded)
+        {
+            var errors = string.Join("; ", result.Errors.Select(e => e.Description));
+            return AuthResult<AuthTokensResponse>.Fail(errors, 400);
+        }
+
+        var tokens = await IssueTokensAsync(user, ct);
+        return AuthResult<AuthTokensResponse>.Ok(tokens);
+    }
+
+    public async Task<AuthResult<AuthTokensResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null)
+        {
+            return AuthResult<AuthTokensResponse>.Fail("Invalid email or password.", 401);
+        }
+
+        if (await userManager.IsLockedOutAsync(user))
+        {
+            return AuthResult<AuthTokensResponse>.Fail("Account is locked due to repeated failed login attempts. Try again later.", 423);
+        }
+
+        var validPassword = await userManager.CheckPasswordAsync(user, request.Password);
+        if (!validPassword)
+        {
+            await userManager.AccessFailedAsync(user);
+            if (await userManager.IsLockedOutAsync(user))
+            {
+                return AuthResult<AuthTokensResponse>.Fail("Account is locked due to repeated failed login attempts. Try again later.", 423);
+            }
+            return AuthResult<AuthTokensResponse>.Fail("Invalid email or password.", 401);
+        }
+
+        await userManager.ResetAccessFailedCountAsync(user);
+        var tokens = await IssueTokensAsync(user, ct);
+        return AuthResult<AuthTokensResponse>.Ok(tokens);
+    }
+
+    public async Task<AuthResult<AuthTokensResponse>> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
+    {
+        var hash = HashToken(request.RefreshToken);
+        var stored = await db.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+
+        if (stored is null || !stored.IsActive)
+        {
+            return AuthResult<AuthTokensResponse>.Fail("Invalid or expired refresh token.", 401);
+        }
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == stored.UserId, ct);
+        if (user is null)
+        {
+            return AuthResult<AuthTokensResponse>.Fail("User not found.", 401);
+        }
+
+        var (newRawRefresh, newHash, newExpires) = CreateRefreshTokenData();
+        stored.RevokedAtUtc = DateTime.UtcNow;
+        stored.ReplacedByTokenHash = newHash;
+
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TenantId = user.TenantId,
+            TokenHash = newHash,
+            ExpiresAtUtc = newExpires,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        var (accessToken, accessExpires) = await GenerateJwtAsync(user);
+        return AuthResult<AuthTokensResponse>.Ok(new AuthTokensResponse(accessToken, newRawRefresh, accessExpires));
+    }
+
+    public async Task<AuthResult<bool>> LogoutAsync(LogoutRequest request, CancellationToken ct = default)
+    {
+        var hash = HashToken(request.RefreshToken);
+        var stored = await db.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+        if (stored is not null && stored.RevokedAtUtc is null)
+        {
+            stored.RevokedAtUtc = DateTime.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return AuthResult<bool>.Ok(true);
+    }
+
+    public async Task<AuthResult<string?>> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null)
+        {
+            return AuthResult<string?>.Ok(null);
+        }
+
+        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+        return AuthResult<string?>.Ok(token);
+    }
+
+    public async Task<AuthResult<bool>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        if (user is null)
+        {
+            return AuthResult<bool>.Fail("Invalid password reset request.", 400);
+        }
+
+        var result = await userManager.ResetPasswordAsync(user, request.Token, request.NewPassword);
+        if (!result.Succeeded)
+        {
+            var errors = string.Join("; ", result.Errors.Select(e => e.Description));
+            return AuthResult<bool>.Fail(errors, 400);
+        }
+
+        return AuthResult<bool>.Ok(true);
+    }
+
+    private async Task<AuthTokensResponse> IssueTokensAsync(AppUser user, CancellationToken ct)
+    {
+        var (accessToken, accessExpires) = await GenerateJwtAsync(user);
+        var (rawRefresh, hash, refreshExpires) = CreateRefreshTokenData();
+
+        db.RefreshTokens.Add(new RefreshToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TenantId = user.TenantId,
+            TokenHash = hash,
+            ExpiresAtUtc = refreshExpires,
+            CreatedAtUtc = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync(ct);
+
+        return new AuthTokensResponse(accessToken, rawRefresh, accessExpires);
+    }
+
+    private async Task<(string Token, DateTime ExpiresAtUtc)> GenerateJwtAsync(AppUser user)
+    {
+        var roles = await userManager.GetRolesAsync(user);
+        var claims = new List<Claim>
+        {
+            new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
+            new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+            new("tenant_id", user.TenantId.ToString()),
+            new("tenant_subdomain", tenantContext.TenantSubdomain ?? string.Empty)
+        };
+
+        foreach (var role in roles)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SigningKey));
+        var creds = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        var expires = DateTime.UtcNow.AddMinutes(_jwt.AccessTokenMinutes);
+
+        var jwt = new JwtSecurityToken(
+            issuer: _jwt.Issuer,
+            audience: _jwt.Audience,
+            claims: claims,
+            expires: expires,
+            signingCredentials: creds);
+
+        return (new JwtSecurityTokenHandler().WriteToken(jwt), expires);
+    }
+
+    private (string RawToken, string Hash, DateTime ExpiresAtUtc) CreateRefreshTokenData()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(64);
+        var raw = Convert.ToBase64String(bytes);
+        return (raw, HashToken(raw), DateTime.UtcNow.AddDays(_jwt.RefreshTokenDays));
+    }
+
+    private static string HashToken(string rawToken)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawToken));
+        return Convert.ToHexString(bytes);
+    }
+}
