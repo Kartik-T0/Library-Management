@@ -12,6 +12,7 @@ public static class Permissions
     public const string LoansReturn = "loans.return";
     public const string LoansView = "loans.view";
     public const string FinesManage = "fines.manage";
+    public const string FinesView = "fines.view";
     public const string TenantManage = "tenant.manage";
     public const string AuditView = "audit.view";
     public const string HoldsPlace = "holds.place";
@@ -27,6 +28,7 @@ public static class Permissions
         LoansReturn,
         LoansView,
         FinesManage,
+        FinesView,
         TenantManage,
         AuditView,
         HoldsPlace,

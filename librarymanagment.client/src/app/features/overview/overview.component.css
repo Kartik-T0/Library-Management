@@ -299,7 +299,7 @@ h1 {
   font-size: 12px;
   font-weight: 600;
 }
-.status-pill.on-loan { background: #E9F0FC; color: #2B59B5; }
+.status-pill.borrowed { background: #E9F0FC; color: #2B59B5; }
 .status-pill.overdue { background: #FCECE8; color: #C24124; }
 .status-pill.returned { background: #E8F5EC; color: #1E6F43; }
 .more-cell { text-align: right; }

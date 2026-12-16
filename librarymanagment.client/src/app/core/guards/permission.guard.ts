@@ -5,7 +5,7 @@ import { AuthService } from '../services/auth.service';
 export const permissionGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
   const router = inject(Router);
-  const tenant = route.parent?.paramMap.get('tenant') ?? 'central';
+  const tenant = route.paramMap.get('tenant') ?? route.parent?.paramMap.get('tenant') ?? 'central';
 
   if (!auth.isAuthenticated()) {
     return router.createUrlTree(['/', tenant, 'login']);

@@ -1,10 +1,78 @@
+:root {
+  --bg-page: #F8F7F4;
+  --bg-surface: #FAF9F6;
+  --bg-card: #FFFFFF;
+  --bg-hover: #F1EFE9;
+  --border-color: #ECEAE4;
+  --text-primary: #161614;
+  --text-muted: #78766E;
+}
+
+:root[data-theme="dark"] {
+  --bg-page: #0F1412;
+  --bg-surface: #141B18;
+  --bg-card: #1A231F;
+  --bg-hover: #24302B;
+  --border-color: #2A3832;
+  --text-primary: #F1F5F3;
+  --text-muted: #9CB0A6;
+}
+
 html, body {
   margin: 0;
   padding: 0;
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background: #F8F7F4;
-  color: #161614;
+  background: var(--bg-page);
+  color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .stat-card,
+:root[data-theme="dark"] .activity-card,
+:root[data-theme="dark"] .book-card,
+:root[data-theme="dark"] .auth-card,
+:root[data-theme="dark"] .date-pill {
+  background: var(--bg-card) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] h1,
+:root[data-theme="dark"] h2,
+:root[data-theme="dark"] h3,
+:root[data-theme="dark"] h4,
+:root[data-theme="dark"] .stat-value,
+:root[data-theme="dark"] .stat-label,
+:root[data-theme="dark"] .book-title,
+:root[data-theme="dark"] .title,
+:root[data-theme="dark"] .t-title,
+:root[data-theme="dark"] .name,
+:root[data-theme="dark"] td,
+:root[data-theme="dark"] label {
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .search-box,
+:root[data-theme="dark"] .search-loans,
+:root[data-theme="dark"] .sort-btn,
+:root[data-theme="dark"] .view-btn,
+:root[data-theme="dark"] .mini-btn {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .tabs {
+  background: var(--bg-surface) !important;
+}
+
+:root[data-theme="dark"] .gliding-pill,
+:root[data-theme="dark"] .tabs button.active {
+  background: var(--bg-hover) !important;
+  color: var(--text-primary) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

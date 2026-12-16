@@ -21,6 +21,7 @@ public class LibraryDbContext(
     public DbSet<Loan> Loans => Set<Loan>();
     public DbSet<CirculationPolicy> CirculationPolicies => Set<CirculationPolicy>();
     public DbSet<Hold> Holds => Set<Hold>();
+    public DbSet<Fine> Fines => Set<Fine>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

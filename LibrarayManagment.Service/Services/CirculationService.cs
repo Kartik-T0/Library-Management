@@ -15,9 +15,12 @@ public class CirculationService(
     ITenantContext tenantContext,
     IMemberService memberService,
     IHoldService holdService,
-    IOptions<LoanPolicyOptions> defaultOptions) : ICirculationService
+    IFineService fineService,
+    IOptions<LoanPolicyOptions> defaultOptions,
+    IOptions<FinePolicyOptions> fineOptions) : ICirculationService
 {
     private readonly LoanPolicyOptions _defaults = defaultOptions.Value;
+    private readonly FinePolicyOptions _fineOptions = fineOptions.Value;
 
     public async Task<ServiceResult<CirculationPolicyDto>> GetPolicyAsync(CancellationToken ct = default)
     {
@@ -70,16 +73,14 @@ public class CirculationService(
 
         if (!await memberService.IsEligibleToBorrowAsync(member.Id, ct))
         {
-            return ServiceResult<LoanResponse>.Fail("Member is not eligible to borrow (suspended, expired, or deactivated).", 422);
+            return ServiceResult<LoanResponse>.Fail("Member is not eligible to borrow (suspended, expired, deactivated, or has unpaid fines).", 422);
         }
-
-        // TODO (Module 8): check unpaid fines against policy.FineBlockThreshold
 
         var policy = await GetEffectivePolicyAsync(ct);
         var openLoanCount = await db.Loans.CountAsync(l => l.MemberId == member.Id && l.Status == LoanStatus.Open, ct);
         if (openLoanCount >= policy.MaxItemsPerMember)
         {
-            return ServiceResult<LoanResponse>.Fail($"Member has reached the borrowing limit of {policy.MaxItemsPerMember} open loans.", 422);
+            return ServiceResult<LoanResponse>.Fail($"Member has reached the borrowing limit of {policy.MaxItemsPerMember} active borrows.", 422);
         }
 
         var copy = await db.BookCopies
@@ -148,7 +149,7 @@ public class CirculationService(
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
-            return ServiceResult<LoanResponse>.Fail("This copy already has an open loan.", 409);
+            return ServiceResult<LoanResponse>.Fail("This copy is already borrowed.", 409);
         }
     }
 
@@ -161,12 +162,12 @@ public class CirculationService(
 
         if (loan is null)
         {
-            return ServiceResult<LoanResponse>.Fail("Loan not found.", 404);
+            return ServiceResult<LoanResponse>.Fail("Borrow record not found.", 404);
         }
 
         if (loan.Status != LoanStatus.Open)
         {
-            return ServiceResult<LoanResponse>.Fail("Loan has already been returned.", 409);
+            return ServiceResult<LoanResponse>.Fail("Book has already been returned.", 409);
         }
 
         var now = DateTime.UtcNow;
@@ -184,7 +185,8 @@ public class CirculationService(
             }
         }
 
-        // TODO (Module 8): calculate overdue fine if now > loan.DueOnUtc + policy.GracePeriodDays
+        var policy = await GetEffectivePolicyAsync(ct);
+        await fineService.CalculateOverdueFineAsync(loan, policy.GracePeriodDays, ct);
 
         try
         {
@@ -193,7 +195,7 @@ public class CirculationService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            return ServiceResult<LoanResponse>.Fail("Loan was updated concurrently. Please retry.", 409);
+            return ServiceResult<LoanResponse>.Fail("Borrow record was updated concurrently. Please retry.", 409);
         }
     }
 
@@ -206,17 +208,17 @@ public class CirculationService(
 
         if (loan is null)
         {
-            return ServiceResult<LoanResponse>.Fail("Loan not found.", 404);
+            return ServiceResult<LoanResponse>.Fail("Borrow record not found.", 404);
         }
 
         if (loan.Status != LoanStatus.Open)
         {
-            return ServiceResult<LoanResponse>.Fail("Only open loans can be renewed.", 409);
+            return ServiceResult<LoanResponse>.Fail("Only active borrows can be renewed.", 409);
         }
 
         if (!await memberService.IsEligibleToBorrowAsync(loan.MemberId, ct))
         {
-            return ServiceResult<LoanResponse>.Fail("Member is not eligible to renew loans.", 422);
+            return ServiceResult<LoanResponse>.Fail("Member is not eligible to renew borrows.", 422);
         }
 
         var policy = await GetEffectivePolicyAsync(ct);
@@ -229,7 +231,7 @@ public class CirculationService(
         var overdueCutoff = loan.DueOnUtc.AddDays(policy.GracePeriodDays);
         if (!policy.AllowRenewalWhenOverdue && now > overdueCutoff)
         {
-            return ServiceResult<LoanResponse>.Fail("Overdue loans cannot be renewed under current policy.", 422);
+            return ServiceResult<LoanResponse>.Fail("Overdue borrows cannot be renewed under current policy.", 422);
         }
 
         if (policy.BlockRenewalWhenHeld && loan.BookCopy is not null)
@@ -387,16 +389,28 @@ public class CirculationService(
         p.FineBlockThreshold,
         p.UpdatedAtUtc == default ? null : p.UpdatedAtUtc);
 
-    private static LoanResponse ToLoanResponse(Loan l) => new(
-        l.Id,
-        l.BookCopyId,
-        l.BookCopy?.Barcode ?? string.Empty,
-        l.BookCopy?.Book?.Title ?? string.Empty,
-        l.MemberId,
-        l.Member is not null ? $"{l.Member.FirstName} {l.Member.LastName}".Trim() : string.Empty,
-        l.IssuedOnUtc,
-        l.DueOnUtc,
-        l.ReturnedOnUtc,
-        l.RenewalCount,
-        l.Status);
+    private LoanResponse ToLoanResponse(Loan l)
+    {
+        var effectiveDate = (l.ReturnedOnUtc ?? DateTime.UtcNow).Date;
+        var overdueDays = Math.Max(0, (effectiveDate - l.DueOnUtc.Date).Days);
+        var fineAccumulated = overdueDays > 0
+            ? Math.Round(Math.Min(overdueDays * _fineOptions.DailyOverdueRate, _fineOptions.MaxFinePerItem), 2)
+            : 0m;
+
+        return new LoanResponse(
+            l.Id,
+            l.BookCopyId,
+            l.BookCopy?.Barcode ?? string.Empty,
+            l.BookCopy?.Book?.Title ?? string.Empty,
+            l.MemberId,
+            l.Member is not null ? $"{l.Member.FirstName} {l.Member.LastName}".Trim() : string.Empty,
+            l.IssuedOnUtc,
+            l.DueOnUtc,
+            l.ReturnedOnUtc,
+            l.RenewalCount,
+            l.Status,
+            overdueDays,
+            fineAccumulated,
+            _fineOptions.Currency);
+    }
 }

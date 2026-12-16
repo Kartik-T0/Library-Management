@@ -18,11 +18,21 @@ interface BookItem {
   hasCover: boolean;
 }
 
+interface BookDetail extends BookItem {
+  totalCopies: number;
+  availableCopies: number;
+}
+
+interface CopyItem {
+  id: string;
+  barcode: string;
+  status: string;
+  location: string;
+}
+
 interface PagedBooks {
   items: BookItem[];
   totalCount: number;
-  page: number;
-  pageSize: number;
 }
 
 @Component({
@@ -35,7 +45,7 @@ interface PagedBooks {
         <div>
           <div class="eyebrow"><span class="dot"></span> Catalog</div>
           <h1>Book catalog</h1>
-          <p class="subtitle">Search titles, authors, and ISBNs across your library collection.</p>
+          <p class="subtitle">Click any book to view its description, copies, and availability.</p>
         </div>
         <button *ngIf="authService.hasPermission('books.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
           {{ showAdd() ? 'Close' : '+ Add book' }}
@@ -72,7 +82,6 @@ interface PagedBooks {
 
       <div class="toolbar">
         <div class="search-box">
-          <span>🔍</span>
           <input [(ngModel)]="search" (ngModelChange)="loadBooks(1)" placeholder="Search title, author, or ISBN..." />
         </div>
         <select [(ngModel)]="categoryFilter" (ngModelChange)="loadBooks(1)" class="cat-select">
@@ -83,10 +92,17 @@ interface PagedBooks {
       </div>
 
       <div class="books-grid" *ngIf="!loading(); else skel">
-        <div class="book-card" *ngFor="let b of books()" appVelocityTilt [maxTilt]="3">
+        <div
+          class="book-card"
+          *ngFor="let b of books()"
+          appVelocityTilt
+          [maxTilt]="3"
+          (click)="openBookDetail(b)">
           <div class="cover-box">
-            <img *ngIf="b.hasCover" [src]="'/api/books/' + b.id + '/cover'" [alt]="b.title" />
-            <span *ngIf="!b.hasCover" class="cover-fallback">📖</span>
+            <img
+              [src]="coverSrc(b)"
+              [alt]="b.title"
+              (error)="onImgError($event)" />
           </div>
           <div class="book-body">
             <span class="cat-pill">{{ b.category }}</span>
@@ -102,6 +118,45 @@ interface PagedBooks {
           <div class="sk-card" *ngFor="let s of [1,2,3]"></div>
         </div>
       </ng-template>
+
+      <!-- Book details modal -->
+      <div class="modal-backdrop" *ngIf="selectedBook()" (click)="closeDetail()">
+        <div class="modal-card" (click)="$event.stopPropagation()">
+          <div class="modal-top">
+            <img class="modal-cover" [src]="coverSrc(selectedBook()!)" [alt]="selectedBook()!.title" (error)="onImgError($event)" />
+            <div class="modal-meta">
+              <span class="cat-pill">{{ selectedBook()!.category }}</span>
+              <h2>{{ selectedBook()!.title }}</h2>
+              <p class="author">{{ selectedBook()!.author }} · {{ selectedBook()!.publisher }} ({{ selectedBook()!.publicationYear }})</p>
+              <p class="isbn">ISBN: {{ selectedBook()!.isbn }}</p>
+              <p class="desc">{{ selectedBook()!.description || 'No description available.' }}</p>
+              <div class="avail-badge">
+                {{ selectedBook()!.availableCopies }} of {{ selectedBook()!.totalCopies }} copies available
+              </div>
+            </div>
+            <button type="button" class="close-x" (click)="closeDetail()">✕</button>
+          </div>
+
+          <div class="copies-section">
+            <h4>Physical copies</h4>
+            <table class="copies-table" *ngIf="selectedCopies().length > 0; else noCopies">
+              <thead>
+                <tr><th>Barcode</th><th>Location</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let c of selectedCopies()">
+                  <td class="mono">{{ c.barcode }}</td>
+                  <td>{{ c.location }}</td>
+                  <td><span class="status-pill">{{ formatCopyStatus(c.status) }}</span></td>
+                </tr>
+              </tbody>
+            </table>
+            <ng-template #noCopies>
+              <p class="muted">No physical copies registered yet.</p>
+            </ng-template>
+          </div>
+        </div>
+      </div>
     </div>
   `,
   styles: [`
@@ -131,18 +186,17 @@ interface PagedBooks {
     .search-box { display: flex; align-items: center; gap: 6px; background: #FFFFFF; border: 1px solid #E6E3DC; border-radius: 9px; padding: 7px 12px; width: 280px; }
     .search-box input { border: none; padding: 0; width: 100%; }
     .cat-select { padding: 7px 10px; }
-    .total { margin-left: auto; color: #78766E; font-size: 13px; }
-    .books-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    .total, .muted { margin-left: auto; color: #78766E; font-size: 13px; }
+    .books-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
     .book-card {
       background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 14px; padding: 16px;
-      display: flex; gap: 14px; align-items: flex-start;
+      display: flex; gap: 14px; align-items: flex-start; cursor: pointer;
     }
     .cover-box {
-      width: 56px; height: 78px; border-radius: 8px; background: #E9F5E3;
-      display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;
+      width: 64px; height: 92px; border-radius: 8px; background: #122B22;
+      overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
     }
     .cover-box img { width: 100%; height: 100%; object-fit: cover; }
-    .cover-fallback { font-size: 24px; }
     .book-body { min-width: 0; }
     .cat-pill { display: inline-block; font-size: 11px; font-weight: 600; color: #2E6F52; background: #E9F5E3; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
     h4 { margin: 0 0 4px; font-size: 15px; color: #161614; }
@@ -152,6 +206,29 @@ interface PagedBooks {
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-card { height: 112px; border-radius: 14px; background: #F1EFEA; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45);
+      display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 50;
+    }
+    .modal-card {
+      background: var(--bg-card, #FFFFFF); border-radius: 16px; padding: 24px 28px;
+      max-width: 640px; width: 100%; max-height: 85vh; overflow-y: auto;
+      box-shadow: 0 24px 48px rgba(0,0,0,0.22);
+    }
+    .modal-top { display: flex; gap: 20px; align-items: flex-start; position: relative; }
+    .modal-cover { width: 100px; height: 144px; object-fit: cover; border-radius: 10px; background: #122B22; flex-shrink: 0; }
+    .modal-meta { flex: 1; }
+    .modal-meta h2 { margin: 4px 0 6px; font-size: 20px; }
+    .desc { font-size: 13.5px; color: var(--text-muted, #5C5A52); line-height: 1.5; margin: 10px 0; }
+    .avail-badge { display: inline-block; background: #E8F5EC; color: #1E6F43; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .close-x { border: none; background: transparent; font-size: 18px; cursor: pointer; color: #78766E; }
+    .copies-section { margin-top: 20px; border-top: 1px solid var(--border-color, #ECEAE4); padding-top: 14px; }
+    .copies-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .copies-table th { text-align: left; color: #78766E; padding: 6px; border-bottom: 1px solid #ECEAE4; }
+    .copies-table td { padding: 8px 6px; border-bottom: 1px solid #F3F1EC; }
+    .mono { font-family: ui-monospace, monospace; }
+    .status-pill { background: #E9F0FC; color: #2B59B5; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
   `]
 })
 export class CatalogComponent implements OnInit {
@@ -161,17 +238,51 @@ export class CatalogComponent implements OnInit {
   readonly lookingUp = signal(false);
   readonly books = signal<BookItem[]>([]);
   readonly totalCount = signal(0);
+  readonly selectedBook = signal<BookDetail | null>(null);
+  readonly selectedCopies = signal<CopyItem[]>([]);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
 
   search = '';
   categoryFilter = '';
   newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Technology' };
+  private lastLookedUpIsbn = '';
 
   constructor(private http: HttpClient, public authService: AuthService) {}
 
   ngOnInit(): void {
     this.loadBooks(1);
+  }
+
+  coverSrc(book: BookItem): string {
+    return book.hasCover
+      ? `/api/books/${book.id}/cover`
+      : `https://covers.openlibrary.org/b/isbn/${book.isbn}-M.jpg?default=false`;
+  }
+
+  onImgError(event: Event): void {
+    const img = event.target as HTMLImageElement;
+    img.style.display = 'none';
+  }
+
+  formatCopyStatus(status: string): string {
+    return status === 'OnLoan' ? 'Borrowed' : status;
+  }
+
+  openBookDetail(book: BookItem): void {
+    this.http.get<BookDetail>(`/api/books/${book.id}`).subscribe({
+      next: (detail) => this.selectedBook.set(detail),
+      error: () => {}
+    });
+    this.http.get<CopyItem[]>(`/api/books/${book.id}/copies`).subscribe({
+      next: (copies) => this.selectedCopies.set(copies),
+      error: () => this.selectedCopies.set([])
+    });
+  }
+
+  closeDetail(): void {
+    this.selectedBook.set(null);
+    this.selectedCopies.set([]);
   }
 
   loadBooks(page: number): void {
@@ -190,8 +301,6 @@ export class CatalogComponent implements OnInit {
       }
     });
   }
-
-  private lastLookedUpIsbn = '';
 
   onIsbnChange(value: string): void {
     const digits = value.replace(/\D/g, '');

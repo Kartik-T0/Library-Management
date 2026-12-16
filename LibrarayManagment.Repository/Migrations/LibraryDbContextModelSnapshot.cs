@@ -256,6 +256,79 @@ namespace LibrarayManagment.Repository.Migrations
                     b.ToTable("circulation_policies", (string)null);
                 });
 
+            modelBuilder.Entity("LibrarayManagment.Core.Entities.Fine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<Guid?>("BorrowId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedOnUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("MemberId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ResolvedOnUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WaiverReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BorrowId");
+
+                    b.HasIndex("MemberId");
+
+                    b.HasIndex("TenantId", "BorrowId");
+
+                    b.HasIndex("TenantId", "MemberId", "Status");
+
+                    b.ToTable("fines", (string)null);
+                });
+
             modelBuilder.Entity("LibrarayManagment.Core.Entities.Hold", b =>
                 {
                     b.Property<Guid>("Id")
@@ -655,6 +728,24 @@ namespace LibrarayManagment.Repository.Migrations
                         .IsRequired();
 
                     b.Navigation("Book");
+                });
+
+            modelBuilder.Entity("LibrarayManagment.Core.Entities.Fine", b =>
+                {
+                    b.HasOne("LibrarayManagment.Core.Entities.Loan", "Borrow")
+                        .WithMany()
+                        .HasForeignKey("BorrowId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("LibrarayManagment.Core.Entities.Member", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Borrow");
+
+                    b.Navigation("Member");
                 });
 
             modelBuilder.Entity("LibrarayManagment.Core.Entities.Hold", b =>

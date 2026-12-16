@@ -59,8 +59,13 @@ interface MemberOption {
         <h3>Place a hold</h3>
         <div class="grid-2">
           <label>
-            <span>Filter books by title or ISBN</span>
-            <input [(ngModel)]="bookFilter" name="bookFilter" placeholder="Type title, author, or ISBN..." />
+            <span>Select book</span>
+            <select [(ngModel)]="selectedBookId" name="bid" required>
+              <option value="">Choose a book by title or ISBN...</option>
+              <option *ngFor="let b of books()" [value]="b.id">
+                {{ b.title }} — {{ b.author }} (ISBN {{ b.isbn }})
+              </option>
+            </select>
           </label>
 
           <label *ngIf="authService.hasPermission('holds.manage')">
@@ -73,16 +78,6 @@ interface MemberOption {
             </select>
           </label>
         </div>
-
-        <label class="book-select-label">
-          <span>Select book</span>
-          <select [(ngModel)]="selectedBookId" name="bid" required>
-            <option value="">Choose a book by title or ISBN...</option>
-            <option *ngFor="let b of filteredBooks()" [value]="b.id">
-              {{ b.title }} — {{ b.author }} (ISBN {{ b.isbn }})
-            </option>
-          </select>
-        </label>
 
         <button type="submit" class="save-btn" [disabled]="!selectedBookId">Confirm hold</button>
       </form>

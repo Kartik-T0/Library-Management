@@ -28,10 +28,15 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
     .shell {
       display: flex;
       min-height: 100vh;
-      background: #F8F7F4;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      background: var(--bg-page, #F8F7F4);
     }
     .main-area {
       flex: 1;
+      margin-left: 224px;
+      padding-top: 64px;
       display: flex;
       flex-direction: column;
       min-width: 0;

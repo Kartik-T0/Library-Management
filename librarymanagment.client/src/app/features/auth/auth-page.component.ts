@@ -86,11 +86,13 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
   `,
   styles: [`
     .auth-wrap {
-      min-height: calc(100vh - 64px);
+      min-height: 100vh;
+      background: var(--bg-page, #F8F7F4);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 28px;
+      box-sizing: border-box;
     }
     .auth-card {
       width: 100%;
@@ -216,7 +218,11 @@ export class AuthPageComponent {
     private route: ActivatedRoute,
     private router: Router
   ) {
-    this.tenantSlug = this.route.parent?.snapshot.paramMap.get('tenant') ?? 'central';
+    this.route.paramMap.subscribe((params) => {
+      const slug = params.get('tenant') ?? 'central';
+      this.tenantSlug = slug;
+      this.tenantService.setTenantSlug(slug);
+    });
   }
 
   switchMode(next: AuthMode): void {

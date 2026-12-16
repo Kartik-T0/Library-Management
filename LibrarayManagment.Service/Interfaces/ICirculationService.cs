@@ -14,7 +14,10 @@ public record LoanResponse(
     DateTime DueOnUtc,
     DateTime? ReturnedOnUtc,
     int RenewalCount,
-    LoanStatus Status);
+    LoanStatus Status,
+    int OverdueDays = 0,
+    decimal FineAccumulated = 0m,
+    string Currency = "INR");
 
 public record CirculationPolicyDto(
     int LoanPeriodDays,

@@ -3,11 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 import { ProgressButtonComponent } from '../../shared/ui/progress-button.component';
-import { SquashToggleComponent } from '../../shared/ui/squash-toggle.component';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
-type LoanStatus = 'On loan' | 'Overdue' | 'Returned';
+type LoanStatus = 'Borrowed' | 'Overdue' | 'Returned';
 
 interface LoanRow {
   id: number;
@@ -17,7 +16,11 @@ interface LoanRow {
   memberInitials: string;
   memberBg: string;
   memberName: string;
+  borrowedDate: string;
   dueDate: string;
+  returnedDate: string | null;
+  overdueDays: number;
+  fineAmount: number;
   status: LoanStatus;
 }
 
@@ -29,7 +32,6 @@ interface LoanRow {
     FormsModule,
     VelocityTiltDirective,
     ProgressButtonComponent,
-    SquashToggleComponent,
     HoldButtonComponent,
     MagneticDirective
   ],
@@ -125,10 +127,6 @@ interface LoanRow {
             <p>Review and manage borrowed books in one place.</p>
           </div>
           <div class="header-right">
-            <label class="compact-toggle">
-              <span>Compact</span>
-              <app-squash-toggle [checked]="compactRows()" (checkedChange)="compactRows.set($event)" label="Compact table rows" />
-            </label>
             <button class="view-btn" appMagnetic [magneticStrength]="0.18" type="button">View borrowing &rarr;</button>
           </div>
         </div>
@@ -171,18 +169,21 @@ interface LoanRow {
         </div>
 
         <ng-template #tableLoaded>
-          <table class="loans-table handoff-in" [class.compact]="compactRows()">
+          <table class="loans-table handoff-in">
             <thead>
               <tr>
                 <th>Book title</th>
                 <th>Member</th>
+                <th>Borrowed</th>
                 <th>Due date ↓</th>
+                <th>Returned</th>
+                <th>Fine</th>
                 <th>Status</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let loan of filteredLoans()">
+              <tr *ngFor="let loan of filteredLoans()" style="cursor:pointer" (click)="selectedLoan.set(loan)">
                 <td>
                   <div class="book-cell">
                     <div class="book-cover" [style.background]="loan.coverBg">✦</div>
@@ -198,18 +199,26 @@ interface LoanRow {
                     <span>{{ loan.memberName }}</span>
                   </div>
                 </td>
+                <td class="due-date">{{ loan.borrowedDate }}</td>
                 <td class="due-date">{{ loan.dueDate }}</td>
+                <td class="due-date">{{ loan.returnedDate || '—' }}</td>
+                <td class="due-date">
+                  <span *ngIf="loan.fineAmount > 0; else noOverviewFine" style="color:#B42318;font-weight:600">
+                    ₹{{ loan.fineAmount | number:'1.2-2' }} ({{ loan.overdueDays }}d)
+                  </span>
+                  <ng-template #noOverviewFine>—</ng-template>
+                </td>
                 <td>
                   <span class="status-pill" [ngClass]="loan.status.toLowerCase().replace(' ', '-')">
                     • {{ loan.status }}
                   </span>
                 </td>
-                <td class="more-cell">
+                <td class="more-cell" (click)="$event.stopPropagation()">
                   <div class="row-menu-anchor">
                     <button
                       type="button"
                       class="more-btn"
-                      aria-label="Loan actions"
+                      aria-label="Borrow actions"
                       (click)="toggleRowMenu(loan.id)">•••</button>
                     <div class="row-origin-menu" [class.open]="openRowMenuId() === loan.id">
                       <app-hold-button
@@ -226,6 +235,50 @@ interface LoanRow {
           </table>
         </ng-template>
       </section>
+
+      <div *ngIf="selectedLoan() as detail" (click)="selectedLoan.set(null)"
+           style="position:fixed;inset:0;background:rgba(16,20,18,0.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;">
+        <div (click)="$event.stopPropagation()"
+             style="background:#fff;border:1px solid #ECEAE4;border-radius:16px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.18);">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+            <div>
+              <div style="font-size:12px;font-weight:600;color:#2E6F52;">Borrow details</div>
+              <h2 style="margin:4px 0 2px;font-size:20px;">{{ detail.title }}</h2>
+              <div style="font-size:13px;color:#6E6C64;">{{ detail.author }}</div>
+            </div>
+            <button type="button" (click)="selectedLoan.set(null)"
+                    style="border:1px solid #E2DFD7;background:#FAF9F6;border-radius:8px;width:32px;height:32px;cursor:pointer;font-weight:700;">✕</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Member</div>
+              <div style="font-size:13.5px;font-weight:600;">{{ detail.memberName }}</div>
+            </div>
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Status</div>
+              <div style="font-size:13.5px;font-weight:600;">{{ detail.status }}</div>
+            </div>
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Borrowed date</div>
+              <div style="font-size:13.5px;font-weight:600;">{{ detail.borrowedDate }}</div>
+            </div>
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Due date</div>
+              <div style="font-size:13.5px;font-weight:600;">{{ detail.dueDate }}</div>
+            </div>
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Returned date</div>
+              <div style="font-size:13.5px;font-weight:600;">{{ detail.returnedDate || 'Not yet returned' }}</div>
+            </div>
+            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Fine accumulated</div>
+              <div style="font-size:13.5px;font-weight:600;" [style.color]="detail.fineAmount > 0 ? '#B42318' : '#161614'">
+                ₹{{ detail.fineAmount | number:'1.2-2' }} ({{ detail.overdueDays }}d overdue)
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   `,
   styleUrl: './overview.component.css'
@@ -241,16 +294,16 @@ export class OverviewComponent implements OnInit, AfterViewInit {
 
   readonly tabs: { key: 'All' | LoanStatus; label: string }[] = [
     { key: 'All', label: 'All borrows' },
-    { key: 'On loan', label: 'Borrowed' },
+    { key: 'Borrowed', label: 'Borrowed' },
     { key: 'Overdue', label: 'Overdue' },
     { key: 'Returned', label: 'Returned' }
   ];
 
   readonly loading = signal(true);
   readonly activeTab = signal<'All' | LoanStatus>('All');
-  readonly compactRows = signal(false);
   readonly loanSearchFocused = signal(false);
   readonly openRowMenuId = signal<number | null>(null);
+  readonly selectedLoan = signal<LoanRow | null>(null);
   readonly pillLeft = signal(0);
   readonly pillWidth = signal(92);
 
@@ -266,8 +319,12 @@ export class OverviewComponent implements OnInit, AfterViewInit {
       memberInitials: 'OR',
       memberBg: '#FCECD9',
       memberName: 'Olivia Rhye',
+      borrowedDate: 'Dec 8, 2026',
       dueDate: 'Dec 22, 2026',
-      status: 'On loan'
+      returnedDate: null,
+      overdueDays: 0,
+      fineAmount: 0,
+      status: 'Borrowed'
     },
     {
       id: 2,
@@ -277,7 +334,11 @@ export class OverviewComponent implements OnInit, AfterViewInit {
       memberInitials: 'PB',
       memberBg: '#EFE9FB',
       memberName: 'Phoenix Baker',
+      borrowedDate: 'Nov 28, 2026',
       dueDate: 'Dec 12, 2026',
+      returnedDate: null,
+      overdueDays: 4,
+      fineAmount: 20,
       status: 'Overdue'
     },
     {
@@ -288,12 +349,16 @@ export class OverviewComponent implements OnInit, AfterViewInit {
       memberInitials: 'LS',
       memberBg: '#E6F4EA',
       memberName: 'Lana Steiner',
+      borrowedDate: 'Dec 11, 2026',
       dueDate: 'Dec 25, 2026',
+      returnedDate: 'Dec 15, 2026',
+      overdueDays: 0,
+      fineAmount: 0,
       status: 'Returned'
     }
   ]);
 
-  readonly onLoanCount = computed(() => this.loans().filter((l) => l.status === 'On loan').length);
+  readonly onLoanCount = computed(() => this.loans().filter((l) => l.status === 'Borrowed').length);
   readonly overdueCount = computed(() => this.loans().filter((l) => l.status === 'Overdue').length);
 
   readonly filteredLoans = computed(() => {

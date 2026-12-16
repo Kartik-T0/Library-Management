@@ -17,6 +17,9 @@ interface LoanItem {
   returnedOnUtc: string | null;
   renewalCount: number;
   status: string;
+  overdueDays: number;
+  fineAccumulated: number;
+  currency: string;
 }
 
 interface PagedLoans {
@@ -66,23 +69,33 @@ interface PagedLoans {
             <tr>
               <th>Book / Barcode</th>
               <th>Member</th>
+              <th>Borrowed</th>
               <th>Due date</th>
-              <th>Renewals</th>
+              <th>Returned</th>
+              <th>Fine</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let l of loans()">
+            <tr *ngFor="let l of loans()" class="clickable-row" (click)="selectedLoan.set(l)">
               <td>
                 <div class="title">{{ l.bookTitle }}</div>
                 <div class="sub mono">{{ l.barcode }}</div>
               </td>
               <td>{{ l.memberName }}</td>
+              <td>{{ l.issuedOnUtc | date:'mediumDate' }}</td>
               <td>{{ l.dueOnUtc | date:'mediumDate' }}</td>
-              <td>{{ l.renewalCount }}</td>
-              <td><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status }}</span></td>
-              <td class="actions">
+              <td>{{ l.returnedOnUtc ? (l.returnedOnUtc | date:'mediumDate') : '—' }}</td>
+              <td>
+                <span class="fine-badge" *ngIf="l.fineAccumulated > 0; else noFine">
+                  {{ l.currency }} {{ l.fineAccumulated | number:'1.2-2' }}
+                  <small>({{ l.overdueDays }}d)</small>
+                </span>
+                <ng-template #noFine><span class="sub">—</span></ng-template>
+              </td>
+              <td><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status === 'Open' ? 'Borrowed' : l.status }}</span></td>
+              <td class="actions" (click)="$event.stopPropagation()">
                 <button *ngIf="l.status === 'Open'" type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
                 <app-hold-button
                   *ngIf="l.status === 'Open'"
@@ -97,6 +110,55 @@ interface PagedLoans {
         <ng-template #skel>
           <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
         </ng-template>
+      </div>
+
+      <div class="modal-backdrop" *ngIf="selectedLoan() as loan" (click)="selectedLoan.set(null)">
+        <div class="modal-card" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <div class="eyebrow"><span class="dot"></span> Borrow details</div>
+              <h2>{{ loan.bookTitle }}</h2>
+              <p class="sub mono">{{ loan.barcode }}</p>
+            </div>
+            <button type="button" class="close-btn" (click)="selectedLoan.set(null)">✕</button>
+          </div>
+          <div class="detail-grid">
+            <div class="detail-item">
+              <span class="detail-label">Member</span>
+              <span class="detail-value">{{ loan.memberName }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Status</span>
+              <span class="detail-value">{{ loan.status === 'Open' ? 'Borrowed' : loan.status }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Borrowed date</span>
+              <span class="detail-value">{{ loan.issuedOnUtc | date:'medium' }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Due date</span>
+              <span class="detail-value">{{ loan.dueOnUtc | date:'medium' }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Returned date</span>
+              <span class="detail-value">{{ loan.returnedOnUtc ? (loan.returnedOnUtc | date:'medium') : 'Not yet returned' }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Renewals used</span>
+              <span class="detail-value">{{ loan.renewalCount }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Overdue days</span>
+              <span class="detail-value">{{ loan.overdueDays }}</span>
+            </div>
+            <div class="detail-item">
+              <span class="detail-label">Fine accumulated</span>
+              <span class="detail-value" [class.fine-text]="loan.fineAccumulated > 0">
+                {{ loan.currency }} {{ loan.fineAccumulated | number:'1.2-2' }}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   `,
@@ -133,6 +195,20 @@ interface PagedLoans {
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
+    .clickable-row { cursor: pointer; }
+    .clickable-row:hover { background: #FAF9F6; }
+    .fine-badge { color: #B42318; font-weight: 600; font-size: 13px; }
+    .fine-badge small { font-weight: 500; color: #78766E; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(16, 20, 18, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
+    .modal-card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 16px; padding: 24px; max-width: 560px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.18); }
+    .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+    .modal-header h2 { margin: 2px 0 4px; font-size: 20px; }
+    .close-btn { border: 1px solid #E2DFD7; background: #FAF9F6; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
+    .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .detail-item { background: #FAF9F6; border: 1px solid #ECEAE4; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+    .detail-label { font-size: 11.5px; color: #78766E; font-weight: 600; }
+    .detail-value { font-size: 13.5px; font-weight: 600; color: #161614; }
+    .fine-text { color: #B42318; }
   `]
 })
 export class CirculationComponent implements OnInit {
@@ -140,6 +216,7 @@ export class CirculationComponent implements OnInit {
   readonly showIssue = signal(false);
   readonly tab = signal<'all' | 'open' | 'overdue' | 'returned'>('all');
   readonly loans = signal<LoanItem[]>([]);
+  readonly selectedLoan = signal<LoanItem | null>(null);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
 

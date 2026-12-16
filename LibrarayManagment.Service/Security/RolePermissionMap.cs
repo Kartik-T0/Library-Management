@@ -17,6 +17,7 @@ public static class RolePermissionMap
             Permissions.LoansReturn,
             Permissions.LoansView,
             Permissions.FinesManage,
+            Permissions.FinesView,
             Permissions.HoldsPlace,
             Permissions.HoldsManage
         ],
@@ -25,6 +26,7 @@ public static class RolePermissionMap
             Permissions.MembersView,
             Permissions.BooksView,
             Permissions.LoansView,
+            Permissions.FinesView,
             Permissions.HoldsPlace
         ]
     };

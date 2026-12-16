@@ -3,14 +3,17 @@ using LibrarayManagment.Core.Enums;
 using LibrarayManagment.Core.Interfaces;
 using LibrarayManagment.Repository.Data;
 using LibrarayManagment.Service.Interfaces;
+using LibrarayManagment.Service.Options;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace LibrarayManagment.Service.Services;
 
 public class MemberService(
     LibraryDbContext db,
-    ITenantContext tenantContext) : IMemberService
+    ITenantContext tenantContext,
+    IOptions<FinePolicyOptions> fineOptions) : IMemberService
 {
     public async Task<ServiceResult<MemberResponse>> CreateAsync(CreateMemberRequest request, CancellationToken ct = default)
     {
@@ -198,9 +201,17 @@ public class MemberService(
     public async Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default)
     {
         var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == memberId, ct);
-        return member is not null
-            && member.Status == MemberStatus.Active
-            && member.ExpiresOnUtc > DateTime.UtcNow;
+        if (member is null || member.Status != MemberStatus.Active || member.ExpiresOnUtc <= DateTime.UtcNow)
+        {
+            return false;
+        }
+
+        var unpaidBalance = await db.Fines
+            .AsNoTracking()
+            .Where(f => f.MemberId == memberId && (f.Status == FineStatus.Unpaid || f.Status == FineStatus.PartiallyPaid))
+            .SumAsync(f => f.Amount - f.PaidAmount, ct);
+
+        return unpaidBalance <= fineOptions.Value.BorrowBlockThreshold;
     }
 
     private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)
