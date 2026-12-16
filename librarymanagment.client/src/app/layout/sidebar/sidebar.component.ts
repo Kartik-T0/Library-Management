@@ -2,6 +2,7 @@ import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { TenantService } from '../../core/services/tenant.service';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-sidebar',
@@ -28,33 +29,38 @@ import { TenantService } from '../../core/services/tenant.service';
           <span>Overview</span>
           <span class="active-dot"></span>
         </a>
-        <a [routerLink]="['/', tenantSlug, 'catalog']" routerLinkActive="active" class="nav-item">
+        <a *ngIf="authService.hasPermission('books.view')" [routerLink]="['/', tenantSlug, 'catalog']" routerLinkActive="active" class="nav-item">
           <span class="nav-icon">📖</span>
           <span>Book catalog</span>
           <span class="active-dot"></span>
         </a>
-        <a [routerLink]="['/', tenantSlug, 'members']" routerLinkActive="active" class="nav-item">
+        <a *ngIf="authService.hasPermission('members.view')" [routerLink]="['/', tenantSlug, 'members']" routerLinkActive="active" class="nav-item">
           <span class="nav-icon">👥</span>
-          <span>Members</span>
+          <span>{{ authService.hasPermission('members.manage') ? 'Members' : 'My profile' }}</span>
           <span class="active-dot"></span>
         </a>
-        <a [routerLink]="['/', tenantSlug, 'circulation']" routerLinkActive="active" class="nav-item">
+        <a *ngIf="authService.hasPermission('loans.issue')" [routerLink]="['/', tenantSlug, 'circulation']" routerLinkActive="active" class="nav-item">
           <span class="nav-icon">⇄</span>
-          <span>Circulation</span>
+          <span>Borrowing</span>
+          <span class="active-dot"></span>
+        </a>
+        <a *ngIf="authService.hasPermission('holds.place')" [routerLink]="['/', tenantSlug, 'holds']" routerLinkActive="active" class="nav-item">
+          <span class="nav-icon">⏳</span>
+          <span>Holds</span>
           <span class="active-dot"></span>
         </a>
       </div>
 
-      <div class="nav-section">
-        <div class="nav-label">PREFERENCES</div>
-        <a [routerLink]="['/', tenantSlug, 'settings']" routerLinkActive="active" class="nav-item">
+      <div class="nav-section" *ngIf="authService.hasPermission('tenant.manage') || !authService.isAuthenticated()">
+        <div class="nav-label">{{ authService.isAuthenticated() ? 'ADMIN' : 'ACCOUNT' }}</div>
+        <a *ngIf="authService.hasPermission('tenant.manage')" [routerLink]="['/', tenantSlug, 'settings']" routerLinkActive="active" class="nav-item">
           <span class="nav-icon">⚙</span>
-          <span>Settings</span>
+          <span>Borrowing policy</span>
           <span class="active-dot"></span>
         </a>
-        <a [routerLink]="['/', tenantSlug, 'help']" routerLinkActive="active" class="nav-item">
-          <span class="nav-icon">?</span>
-          <span>Help center</span>
+        <a *ngIf="!authService.isAuthenticated()" [routerLink]="['/', tenantSlug, 'login']" routerLinkActive="active" class="nav-item">
+          <span class="nav-icon">🔑</span>
+          <span>Sign in</span>
           <span class="active-dot"></span>
         </a>
       </div>
@@ -207,5 +213,8 @@ import { TenantService } from '../../core/services/tenant.service';
 })
 export class SidebarComponent {
   @Input() tenantSlug = 'central';
-  constructor(public tenantService: TenantService) {}
+  constructor(
+    public tenantService: TenantService,
+    public authService: AuthService
+  ) {}
 }

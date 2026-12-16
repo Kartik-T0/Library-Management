@@ -1,11 +1,15 @@
 using System.Text;
+using System.Text.Json.Serialization;
 using LibrarayManagment.Core.Entities;
 using LibrarayManagment.Core.Interfaces;
+using LibrarayManagment.Core.Security;
 using LibrarayManagment.Repository.Data;
+using LibrarayManagment.Repository.Storage;
 using LibrarayManagment.Repository.Tenancy;
 using LibrarayManagment.Service.Interfaces;
 using LibrarayManagment.Service.Options;
 using LibrarayManagment.Service.Services;
+using LibraryManagment.Server.BackgroundJobs;
 using LibraryManagment.Server.Middleware;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
@@ -36,6 +40,8 @@ builder.Services.AddDbContext<LibraryDbContext>(options =>
     options.UseNpgsql(csBuilder.ConnectionString));
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
+builder.Services.Configure<LoanPolicyOptions>(builder.Configuration.GetSection(LoanPolicyOptions.SectionName));
+builder.Services.Configure<HoldPolicyOptions>(builder.Configuration.GetSection(HoldPolicyOptions.SectionName));
 var jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>() ?? new JwtOptions();
 
 builder.Services
@@ -76,13 +82,33 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    foreach (var permission in Permissions.All)
+    {
+        options.AddPolicy(permission, policy => policy.RequireClaim(Permissions.ClaimType, permission));
+    }
+});
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IMemberService, MemberService>();
+builder.Services.AddSingleton<IFileStorage>(sp =>
+{
+    var env = sp.GetRequiredService<IHostEnvironment>();
+    return new LocalFileStorage(Path.Combine(env.ContentRootPath, "storage"));
+});
+builder.Services.AddScoped<IBookService, BookService>();
+builder.Services.AddScoped<ICirculationService, CirculationService>();
+builder.Services.AddScoped<IHoldService, HoldService>();
+builder.Services.AddHostedService<HoldExpiryBackgroundService>();
+builder.Services.AddProblemDetails();
+builder.Services.AddHttpClient();
 
 builder.Services.AddHealthChecks()
     .AddDbContextCheck<LibraryDbContext>();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -100,6 +126,11 @@ if (app.Environment.IsDevelopment())
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<LibraryDbContext>();
     await TenantSeeder.SeedAsync(db);
+    var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole<Guid>>>();
+    await RoleSeeder.SeedAsync(roleManager);
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+    await UserSeeder.SeedAsync(db, userManager);
+    await SampleDataSeeder.SeedAsync(db);
 }
 
 app.UseHttpsRedirection();

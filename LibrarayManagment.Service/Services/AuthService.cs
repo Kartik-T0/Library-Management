@@ -4,9 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using LibrarayManagment.Core.Entities;
 using LibrarayManagment.Core.Interfaces;
+using LibrarayManagment.Core.Security;
 using LibrarayManagment.Repository.Data;
 using LibrarayManagment.Service.Interfaces;
 using LibrarayManagment.Service.Options;
+using LibrarayManagment.Service.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -46,6 +48,8 @@ public class AuthService(
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
             return AuthResult<AuthTokensResponse>.Fail(errors, 400);
         }
+
+        await userManager.AddToRoleAsync(user, RoleNames.Member);
 
         var tokens = await IssueTokensAsync(user, ct);
         return AuthResult<AuthTokensResponse>.Ok(tokens);
@@ -192,6 +196,11 @@ public class AuthService(
         foreach (var role in roles)
         {
             claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        foreach (var permission in RolePermissionMap.GetPermissionsForRoles(roles))
+        {
+            claims.Add(new Claim(Permissions.ClaimType, permission));
         }
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SigningKey));

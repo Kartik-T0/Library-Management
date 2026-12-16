@@ -1,0 +1,228 @@
+using LibrarayManagment.Core.Entities;
+using LibrarayManagment.Core.Enums;
+using LibrarayManagment.Core.Interfaces;
+using LibrarayManagment.Repository.Data;
+using LibrarayManagment.Service.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace LibrarayManagment.Service.Services;
+
+public class MemberService(
+    LibraryDbContext db,
+    ITenantContext tenantContext) : IMemberService
+{
+    public async Task<ServiceResult<MemberResponse>> CreateAsync(CreateMemberRequest request, CancellationToken ct = default)
+    {
+        if (tenantContext.CurrentTenantId is not Guid tenantId)
+        {
+            return ServiceResult<MemberResponse>.Fail("Tenant context is missing.", 400);
+        }
+
+        const int maxAttempts = 3;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            var nextNum = await GetNextSequenceNumberAsync(ct);
+            var now = DateTime.UtcNow;
+
+            var member = new Member
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                MembershipId = $"MEM-{nextNum:D4}",
+                FirstName = request.FirstName.Trim(),
+                LastName = request.LastName.Trim(),
+                Email = request.Email.Trim(),
+                Phone = request.Phone.Trim(),
+                Status = MemberStatus.Active,
+                JoinedOnUtc = now,
+                ExpiresOnUtc = request.ExpiresOnUtc?.ToUniversalTime() ?? now.AddYears(1),
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+
+            db.Members.Add(member);
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return ServiceResult<MemberResponse>.Ok(ToResponse(member), 201);
+            }
+            catch (DbUpdateException ex) when (IsUniqueViolation(ex) && attempt < maxAttempts)
+            {
+                db.Entry(member).State = EntityState.Detached;
+            }
+        }
+
+        return ServiceResult<MemberResponse>.Fail("Could not generate a unique MembershipId. Please retry.", 409);
+    }
+
+    public async Task<ServiceResult<MemberResponse>> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == id, ct);
+        if (member is null)
+        {
+            return ServiceResult<MemberResponse>.Fail("Member not found.", 404);
+        }
+
+        member.FirstName = request.FirstName.Trim();
+        member.LastName = request.LastName.Trim();
+        member.Email = request.Email.Trim();
+        member.Phone = request.Phone.Trim();
+        if (request.ExpiresOnUtc.HasValue)
+        {
+            member.ExpiresOnUtc = request.ExpiresOnUtc.Value.ToUniversalTime();
+        }
+        member.UpdatedAtUtc = DateTime.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<MemberResponse>> SetStatusAsync(Guid id, MemberStatus status, CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == id, ct);
+        if (member is null)
+        {
+            return ServiceResult<MemberResponse>.Fail("Member not found.", 404);
+        }
+
+        if (member.Status == MemberStatus.Deactivated && status != MemberStatus.Deactivated)
+        {
+            return ServiceResult<MemberResponse>.Fail("A deactivated member cannot be reactivated; create a new member record instead.", 400);
+        }
+
+        member.Status = status;
+        member.UpdatedAtUtc = DateTime.UtcNow;
+
+        // TODO (Module 11): write audit log entry for member status change (oldStatus -> status, actor, timestamp)
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<MemberResponse>> GetByIdAsync(Guid id, CancellationToken ct = default)
+    {
+        var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == id, ct);
+        return member is null
+            ? ServiceResult<MemberResponse>.Fail("Member not found.", 404)
+            : ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<PagedResult<MemberResponse>>> SearchAsync(
+        string? search,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var query = db.Members.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLower();
+            query = query.Where(m =>
+                m.FirstName.ToLower().Contains(term) ||
+                m.LastName.ToLower().Contains(term) ||
+                m.Email.ToLower().Contains(term) ||
+                m.MembershipId.ToLower().Contains(term));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+        var items = await query
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(m => ToResponse(m))
+            .ToListAsync(ct);
+
+        return ServiceResult<PagedResult<MemberResponse>>.Ok(new PagedResult<MemberResponse>(items, totalCount, page, pageSize));
+    }
+
+    public async Task<ServiceResult<MemberResponse>> GetOwnProfileAsync(Guid userId, CancellationToken ct = default)
+    {
+        var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.UserId == userId, ct);
+        return member is null
+            ? ServiceResult<MemberResponse>.Fail("Member profile not found.", 404)
+            : ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<MemberResponse>> UpdateOwnProfileAsync(
+        Guid userId,
+        UpdateOwnProfileRequest request,
+        CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.UserId == userId, ct);
+        if (member is null)
+        {
+            return ServiceResult<MemberResponse>.Fail("Member profile not found.", 404);
+        }
+
+        member.FirstName = request.FirstName.Trim();
+        member.LastName = request.LastName.Trim();
+        member.Email = request.Email.Trim();
+        member.Phone = request.Phone.Trim();
+        member.UpdatedAtUtc = DateTime.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<MemberResponse>> LinkUserAsync(Guid memberId, Guid userId, CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == memberId, ct);
+        if (member is null)
+        {
+            return ServiceResult<MemberResponse>.Fail("Member not found.", 404);
+        }
+
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+        {
+            return ServiceResult<MemberResponse>.Fail("User not found in this tenant.", 404);
+        }
+
+        var alreadyLinked = await db.Members.AnyAsync(m => m.UserId == userId && m.Id != memberId, ct);
+        if (alreadyLinked)
+        {
+            return ServiceResult<MemberResponse>.Fail("User is already linked to another member.", 409);
+        }
+
+        member.UserId = userId;
+        member.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default)
+    {
+        var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == memberId, ct);
+        return member is not null
+            && member.Status == MemberStatus.Active
+            && member.ExpiresOnUtc > DateTime.UtcNow;
+    }
+
+    private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)
+    {
+        var count = await db.Members.CountAsync(ct);
+        return count + 1;
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex) =>
+        ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation;
+
+    private static MemberResponse ToResponse(Member m) => new(
+        m.Id,
+        m.UserId,
+        m.MembershipId,
+        m.FirstName,
+        m.LastName,
+        m.Email,
+        m.Phone,
+        m.Status,
+        m.JoinedOnUtc,
+        m.ExpiresOnUtc,
+        m.CreatedAtUtc,
+        m.UpdatedAtUtc);
+}

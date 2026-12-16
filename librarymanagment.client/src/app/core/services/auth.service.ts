@@ -23,9 +23,34 @@ export class AuthService {
   readonly currentUser = signal<AuthUserMe | null>(null);
   readonly isAuthenticated = computed(() => !!this.accessToken());
 
+  readonly permissions = computed<Set<string>>(() => {
+    const token = this.accessToken();
+    if (!token) return new Set<string>();
+    try {
+      const payloadJson = atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'));
+      const payload = JSON.parse(payloadJson) as Record<string, unknown>;
+      const raw = payload['permission'];
+      if (Array.isArray(raw)) return new Set(raw.map(String));
+      if (typeof raw === 'string') return new Set([raw]);
+      return new Set<string>();
+    } catch {
+      return new Set<string>();
+    }
+  });
+
+  hasPermission(permission: string): boolean {
+    return this.permissions().has(permission);
+  }
+
   constructor(private http: HttpClient) {
     if (this.accessToken()) {
-      this.loadMe().subscribe({ error: () => this.clearTokens() });
+      this.loadMe().subscribe({
+        error: (err) => {
+          if (err?.status === 401) {
+            this.clearTokens();
+          }
+        }
+      });
     }
   }
 

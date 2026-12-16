@@ -15,6 +15,12 @@ public class LibraryDbContext(
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<Member> Members => Set<Member>();
+    public DbSet<Book> Books => Set<Book>();
+    public DbSet<BookCopy> BookCopies => Set<BookCopy>();
+    public DbSet<Loan> Loans => Set<Loan>();
+    public DbSet<CirculationPolicy> CirculationPolicies => Set<CirculationPolicy>();
+    public DbSet<Hold> Holds => Set<Hold>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

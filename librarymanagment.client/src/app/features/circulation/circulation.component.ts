@@ -1,0 +1,218 @@
+import { Component, OnInit, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
+import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+
+interface LoanItem {
+  id: string;
+  bookCopyId: string;
+  barcode: string;
+  bookTitle: string;
+  memberId: string;
+  memberName: string;
+  issuedOnUtc: string;
+  dueOnUtc: string;
+  returnedOnUtc: string | null;
+  renewalCount: number;
+  status: string;
+}
+
+interface PagedLoans {
+  items: LoanItem[];
+  totalCount: number;
+}
+
+@Component({
+  selector: 'app-circulation',
+  standalone: true,
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective],
+  template: `
+    <div class="page">
+      <div class="page-header">
+        <div>
+          <div class="eyebrow"><span class="dot"></span> Borrowing</div>
+          <h1>Borrows &amp; returns</h1>
+          <p class="subtitle">Lend books to members, process renewals, and track overdue returns.</p>
+        </div>
+        <button type="button" appMagnetic class="add-btn" (click)="showIssue.set(!showIssue())">
+          {{ showIssue() ? 'Close' : '+ Borrow book' }}
+        </button>
+      </div>
+
+      <div class="alert error" *ngIf="error()">{{ error() }}</div>
+      <div class="alert success" *ngIf="info()">{{ info() }}</div>
+
+      <form *ngIf="showIssue()" (ngSubmit)="issueLoan()" class="card form-card">
+        <h3>Borrow a book copy</h3>
+        <div class="grid-2">
+          <label><span>Member ID (GUID)</span><input [(ngModel)]="issueForm.memberId" name="mid" required placeholder="Member UUID" /></label>
+          <label><span>Book Copy ID (GUID)</span><input [(ngModel)]="issueForm.bookCopyId" name="cid" required placeholder="Copy UUID" /></label>
+        </div>
+        <button type="submit" class="save-btn">Confirm borrow</button>
+      </form>
+
+      <div class="card">
+        <div class="tabs">
+          <button type="button" [class.active]="tab() === 'all'" (click)="setTab('all')">All borrows</button>
+          <button type="button" [class.active]="tab() === 'open'" (click)="setTab('open')">Borrowed</button>
+          <button type="button" [class.active]="tab() === 'overdue'" (click)="setTab('overdue')">Overdue</button>
+          <button type="button" [class.active]="tab() === 'returned'" (click)="setTab('returned')">Returned</button>
+        </div>
+
+        <table class="loans-table" *ngIf="!loading(); else skel">
+          <thead>
+            <tr>
+              <th>Book / Barcode</th>
+              <th>Member</th>
+              <th>Due date</th>
+              <th>Renewals</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let l of loans()">
+              <td>
+                <div class="title">{{ l.bookTitle }}</div>
+                <div class="sub mono">{{ l.barcode }}</div>
+              </td>
+              <td>{{ l.memberName }}</td>
+              <td>{{ l.dueOnUtc | date:'mediumDate' }}</td>
+              <td>{{ l.renewalCount }}</td>
+              <td><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status }}</span></td>
+              <td class="actions">
+                <button *ngIf="l.status === 'Open'" type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
+                <app-hold-button
+                  *ngIf="l.status === 'Open'"
+                  label="Hold to return"
+                  confirmedLabel="✓ Returned"
+                  (confirmedAction)="returnLoan(l.id)" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <ng-template #skel>
+          <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
+        </ng-template>
+      </div>
+    </div>
+  `,
+  styles: [`
+    .page { padding: 26px 32px 40px; max-width: 1180px; }
+    .page-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 20px; }
+    .eyebrow { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #2E6F52; margin-bottom: 6px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #2E6F52; }
+    h1 { margin: 0; font-size: 28px; color: #161614; }
+    .subtitle { margin: 4px 0 0; font-size: 13.5px; color: #6E6C64; }
+    .add-btn, .save-btn {
+      background: #122B22; color: #D9F2B4; border: none; border-radius: 999px;
+      padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    input { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; }
+    .tabs { display: inline-flex; background: #F4F2ED; padding: 4px; border-radius: 10px; gap: 4px; margin-bottom: 14px; }
+    .tabs button { border: none; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; color: #5C5A52; }
+    .tabs button.active { background: #FFFFFF; color: #161614; font-weight: 600; }
+    .loans-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    .loans-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
+    .loans-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; }
+    .title { font-weight: 600; }
+    .sub { font-size: 12px; color: #78766E; }
+    .mono { font-family: ui-monospace, monospace; }
+    .actions { display: flex; gap: 8px; align-items: center; }
+    .mini-btn { border: 1px solid #E2DFD7; background: #FAF9F6; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .pill.open { background: #E9F0FC; color: #2B59B5; }
+    .pill.returned { background: #E8F5EC; color: #1E6F43; }
+    .alert { padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
+    .alert.error { background: #FCECE8; color: #B42318; }
+    .alert.success { background: #E8F5EC; color: #1E6F43; }
+    .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
+  `]
+})
+export class CirculationComponent implements OnInit {
+  readonly loading = signal(true);
+  readonly showIssue = signal(false);
+  readonly tab = signal<'all' | 'open' | 'overdue' | 'returned'>('all');
+  readonly loans = signal<LoanItem[]>([]);
+  readonly error = signal<string | null>(null);
+  readonly info = signal<string | null>(null);
+
+  issueForm = { memberId: '', bookCopyId: '' };
+
+  constructor(private http: HttpClient) {}
+
+  ngOnInit(): void {
+    this.loadLoans();
+  }
+
+  setTab(next: 'all' | 'open' | 'overdue' | 'returned'): void {
+    this.tab.set(next);
+    this.loadLoans();
+  }
+
+  loadLoans(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    const t = this.tab();
+    const url = t === 'overdue'
+      ? '/api/loans/overdue?page=1&pageSize=30'
+      : t === 'open'
+        ? '/api/loans?status=Open&page=1&pageSize=30'
+        : t === 'returned'
+          ? '/api/loans?status=Returned&page=1&pageSize=30'
+          : '/api/loans?page=1&pageSize=30';
+
+    this.http.get<PagedLoans>(url).subscribe({
+      next: (res) => {
+        this.loans.set(res.items);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(err?.status === 401 ? 'Sign in to view borrows.' : 'Could not load borrows.');
+      }
+    });
+  }
+
+  issueLoan(): void {
+    this.error.set(null);
+    this.info.set(null);
+    this.http.post<LoanItem>('/api/loans', this.issueForm).subscribe({
+      next: () => {
+        this.info.set('Book borrowed.');
+        this.showIssue.set(false);
+        this.issueForm = { memberId: '', bookCopyId: '' };
+        this.loadLoans();
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'Could not borrow book.')
+    });
+  }
+
+  renewLoan(id: string): void {
+    this.error.set(null);
+    this.http.post<LoanItem>(`/api/loans/${id}/renew`, {}).subscribe({
+      next: () => {
+        this.info.set('Borrow period renewed.');
+        this.loadLoans();
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'Could not renew borrow.')
+    });
+  }
+
+  returnLoan(id: string): void {
+    this.error.set(null);
+    this.http.post<LoanItem>(`/api/loans/${id}/return`, {}).subscribe({
+      next: () => {
+        this.info.set('Book returned.');
+        this.loadLoans();
+      },
+      error: (err) => this.error.set(err?.error?.detail || 'Could not return book.')
+    });
+  }
+}

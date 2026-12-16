@@ -1,0 +1,133 @@
+using LibrarayManagment.Core.Entities;
+using LibrarayManagment.Core.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace LibrarayManagment.Repository.Data;
+
+public static class SampleDataSeeder
+{
+    public static async Task SeedAsync(LibraryDbContext db)
+    {
+        var tenants = await db.Tenants.AsNoTracking().ToListAsync();
+        foreach (var tenant in tenants)
+        {
+            var hasBooks = await db.Books.IgnoreQueryFilters()
+                .AnyAsync(b => b.TenantId == tenant.Id && b.Isbn == "9780525559474");
+            if (hasBooks) continue;
+
+            var now = DateTime.UtcNow;
+
+            // 1. Books & Copies
+            var books = new[]
+            {
+                new Book
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    Title = "The Midnight Library", Author = "Matt Haig", Isbn = "9780525559474",
+                    Publisher = "Viking", PublicationYear = 2020, Category = "Fiction",
+                    Description = "Between life and death there is a library.", CreatedAtUtc = now, UpdatedAtUtc = now
+                },
+                new Book
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    Title = "The Creative Act", Author = "Rick Rubin", Isbn = "9780593652886",
+                    Publisher = "Penguin Press", PublicationYear = 2023, Category = "Arts",
+                    Description = "A way of being.", CreatedAtUtc = now, UpdatedAtUtc = now
+                },
+                new Book
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    Title = "Clean Architecture", Author = "Robert C. Martin", Isbn = "9780134494166",
+                    Publisher = "Prentice Hall", PublicationYear = 2017, Category = "Technology",
+                    Description = "A craftsman's guide to software structure and design.", CreatedAtUtc = now, UpdatedAtUtc = now
+                },
+                new Book
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    Title = "Sapiens", Author = "Yuval Noah Harari", Isbn = "9780062316097",
+                    Publisher = "Harper", PublicationYear = 2015, Category = "History",
+                    Description = "A brief history of humankind.", CreatedAtUtc = now, UpdatedAtUtc = now
+                }
+            };
+            db.Books.AddRange(books);
+
+            var prefix = tenant.Subdomain.ToUpperInvariant()[..3];
+            var copies = new[]
+            {
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[0].Id, Barcode = $"{prefix}-1001", Status = CopyStatus.OnLoan, Location = "Fiction A1", AcquiredOnUtc = now.AddMonths(-6) },
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[0].Id, Barcode = $"{prefix}-1002", Status = CopyStatus.Available, Location = "Fiction A1", AcquiredOnUtc = now.AddMonths(-6) },
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[1].Id, Barcode = $"{prefix}-2001", Status = CopyStatus.OnLoan, Location = "Arts B2", AcquiredOnUtc = now.AddMonths(-4) },
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[2].Id, Barcode = $"{prefix}-3001", Status = CopyStatus.Available, Location = "Tech C1", AcquiredOnUtc = now.AddMonths(-3) },
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[2].Id, Barcode = $"{prefix}-3002", Status = CopyStatus.Available, Location = "Tech C1", AcquiredOnUtc = now.AddMonths(-3) },
+                new BookCopy { Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[3].Id, Barcode = $"{prefix}-4001", Status = CopyStatus.Available, Location = "History D4", AcquiredOnUtc = now.AddMonths(-2) }
+            };
+            db.BookCopies.AddRange(copies);
+
+            // 2. Members (link member@{subdomain}.org to Olivia Rhye)
+            var memberUser = await db.Users.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.TenantId == tenant.Id && u.NormalizedEmail == $"MEMBER@{tenant.Subdomain.ToUpperInvariant()}.ORG");
+
+            var members = new[]
+            {
+                new Member
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id, UserId = memberUser?.Id,
+                    MembershipId = "MEM-0101", FirstName = "Olivia", LastName = "Rhye",
+                    Email = $"member@{tenant.Subdomain}.org", Phone = "555-0141",
+                    Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-5), ExpiresOnUtc = now.AddMonths(7),
+                    CreatedAtUtc = now, UpdatedAtUtc = now
+                },
+                new Member
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    MembershipId = "MEM-0102", FirstName = "Phoenix", LastName = "Baker",
+                    Email = $"phoenix@{tenant.Subdomain}.org", Phone = "555-0142",
+                    Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-3), ExpiresOnUtc = now.AddMonths(9),
+                    CreatedAtUtc = now, UpdatedAtUtc = now
+                },
+                new Member
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id,
+                    MembershipId = "MEM-0103", FirstName = "Lana", LastName = "Steiner",
+                    Email = $"lana@{tenant.Subdomain}.org", Phone = "555-0143",
+                    Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-2), ExpiresOnUtc = now.AddMonths(10),
+                    CreatedAtUtc = now, UpdatedAtUtc = now
+                }
+            };
+            db.Members.AddRange(members);
+
+            // 3. Borrows (1 active, 1 overdue, 1 returned)
+            var loans = new[]
+            {
+                new Loan
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id, BookCopyId = copies[0].Id, MemberId = members[0].Id,
+                    IssuedOnUtc = now.AddDays(-5), DueOnUtc = now.AddDays(9),
+                    Status = LoanStatus.Open, CreatedAtUtc = now.AddDays(-5)
+                },
+                new Loan
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id, BookCopyId = copies[2].Id, MemberId = members[1].Id,
+                    IssuedOnUtc = now.AddDays(-20), DueOnUtc = now.AddDays(-6),
+                    Status = LoanStatus.Open, CreatedAtUtc = now.AddDays(-20)
+                },
+                new Loan
+                {
+                    Id = Guid.NewGuid(), TenantId = tenant.Id, BookCopyId = copies[3].Id, MemberId = members[2].Id,
+                    IssuedOnUtc = now.AddDays(-18), DueOnUtc = now.AddDays(-4), ReturnedOnUtc = now.AddDays(-5),
+                    Status = LoanStatus.Returned, CreatedAtUtc = now.AddDays(-18)
+                }
+            };
+            db.Loans.AddRange(loans);
+
+            // 4. Hold on "The Creative Act" (copies[2] is the only copy and it's borrowed by Phoenix)
+            db.Holds.Add(new Hold
+            {
+                Id = Guid.NewGuid(), TenantId = tenant.Id, BookId = books[1].Id, MemberId = members[2].Id,
+                PlacedOnUtc = now.AddDays(-2), Status = HoldStatus.Waiting, CreatedAtUtc = now.AddDays(-2)
+            });
+
+            await db.SaveChangesAsync();
+        }
+    }
+}

@@ -101,11 +101,11 @@ interface LoanRow {
           </div>
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Active loans</span>
+              <span class="stat-label">Active borrows</span>
               <span class="stat-icon blue">⇄</span>
             </div>
             <div class="stat-value">{{ onLoanCount() }}</div>
-            <div class="stat-sub">Books checked out</div>
+            <div class="stat-sub">Books borrowed</div>
           </div>
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
@@ -121,15 +121,15 @@ interface LoanRow {
       <section class="activity-card">
         <div class="activity-header">
           <div>
-            <h3>Circulation activity</h3>
-            <p>Review and manage book loans in one place.</p>
+            <h3>Borrowing activity</h3>
+            <p>Review and manage borrowed books in one place.</p>
           </div>
           <div class="header-right">
             <label class="compact-toggle">
               <span>Compact</span>
               <app-squash-toggle [checked]="compactRows()" (checkedChange)="compactRows.set($event)" label="Compact table rows" />
             </label>
-            <button class="view-btn" appMagnetic [magneticStrength]="0.18" type="button">View circulation &rarr;</button>
+            <button class="view-btn" appMagnetic [magneticStrength]="0.18" type="button">View borrowing &rarr;</button>
           </div>
         </div>
 
@@ -160,7 +160,7 @@ interface LoanRow {
                 [(ngModel)]="searchQuery"
                 (focus)="loanSearchFocused.set(true)"
                 (blur)="loanSearchFocused.set(false)"
-                placeholder="Search loans..." />
+                placeholder="Search borrows..." />
             </div>
             <button type="button" class="sort-btn" (click)="toggleSort()">⇅ Sort</button>
           </div>
@@ -240,8 +240,8 @@ export class OverviewComponent implements OnInit, AfterViewInit {
   });
 
   readonly tabs: { key: 'All' | LoanStatus; label: string }[] = [
-    { key: 'All', label: 'All loans' },
-    { key: 'On loan', label: 'On loan' },
+    { key: 'All', label: 'All borrows' },
+    { key: 'On loan', label: 'Borrowed' },
     { key: 'Overdue', label: 'Overdue' },
     { key: 'Returned', label: 'Returned' }
   ];

@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using LibrarayManagment.Core.Entities;
+using LibrarayManagment.Core.Security;
 using LibrarayManagment.Repository.Data;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -73,8 +75,17 @@ public partial class AdminTenantsController(LibraryDbContext db, IConfiguration 
         return Ok(tenant);
     }
 
+    [Authorize(Policy = Permissions.TenantManage)]
+    [HttpPost("~/api/admin/tenants-check")]
+    public IActionResult CheckTenantManage() => Ok(new { message = "Access granted: tenant.manage" });
+
     private bool IsAuthorized()
     {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return User.HasClaim(Permissions.ClaimType, Permissions.TenantManage);
+        }
+
         var expectedKey = configuration["SuperAdminKey"];
         if (string.IsNullOrWhiteSpace(expectedKey)) return false;
 
