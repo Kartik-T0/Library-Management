@@ -1,4 +1,4 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, QueryList, ViewChildren, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -58,13 +58,18 @@ interface PagedLoans {
 
       <div class="card">
         <div class="tabs">
-          <button type="button" [class.active]="tab() === 'all'" (click)="setTab('all')">All borrows</button>
-          <button type="button" [class.active]="tab() === 'open'" (click)="setTab('open')">Borrowed</button>
-          <button type="button" [class.active]="tab() === 'overdue'" (click)="setTab('overdue')">Overdue</button>
-          <button type="button" [class.active]="tab() === 'returned'" (click)="setTab('returned')">Returned</button>
+          <span
+            class="gliding-pill"
+            [style.width.px]="pillWidth()"
+            [style.transform]="'translateX(' + pillLeft() + 'px)'">
+          </span>
+          <button #tabBtn *ngFor="let t of tabs" type="button" [class.active]="tab() === t.key" (click)="setTab(t.key)">
+            {{ t.label }}
+          </button>
         </div>
 
-        <table class="loans-table" *ngIf="!loading(); else skel">
+        <div class="table-wrap" *ngIf="!loading(); else skel" [class.refreshing]="refreshing()">
+          <table class="loans-table">
           <thead>
             <tr>
               <th>Book / Barcode</th>
@@ -105,7 +110,8 @@ interface PagedLoans {
               </td>
             </tr>
           </tbody>
-        </table>
+          </table>
+        </div>
 
         <ng-template #skel>
           <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
@@ -177,12 +183,26 @@ interface PagedLoans {
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
     label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
     input { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; }
-    .tabs { display: inline-flex; background: #F4F2ED; padding: 4px; border-radius: 10px; gap: 4px; margin-bottom: 14px; }
-    .tabs button { border: none; background: transparent; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; color: #5C5A52; }
-    .tabs button.active { background: #FFFFFF; color: #161614; font-weight: 600; }
+    .tabs { position: relative; display: inline-flex; background: var(--bg-surface, #F4F2ED); padding: 4px; border-radius: 10px; gap: 4px; margin-bottom: 14px; }
+    .gliding-pill {
+      position: absolute; top: 4px; bottom: 4px; left: 4px;
+      border-radius: 8px; background: var(--bg-card, #FFFFFF);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1), width 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+      z-index: 0; pointer-events: none;
+    }
+    .tabs button {
+      position: relative; z-index: 1;
+      border: none; background: transparent !important; padding: 6px 12px; border-radius: 8px;
+      font-size: 13px; font-weight: 500; cursor: pointer; color: var(--text-muted, #5C5A52);
+      transition: color 0.2s ease;
+    }
+    .tabs button.active { color: var(--text-primary, #161614); font-weight: 600; }
+    .table-wrap { transition: opacity 0.16s ease; }
+    .table-wrap.refreshing { opacity: 0.6; }
     .loans-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    .loans-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
-    .loans-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; }
+    .loans-table th { text-align: left; font-size: 12px; color: var(--text-muted, #78766E); padding: 10px 8px; border-bottom: 1px solid var(--border-color, #ECEAE4); }
+    .loans-table td { padding: 12px 8px; border-bottom: 1px solid var(--border-color, #F3F1EC); }
     .title { font-weight: 600; }
     .sub { font-size: 12px; color: #78766E; }
     .mono { font-family: ui-monospace, monospace; }
@@ -195,26 +215,38 @@ interface PagedLoans {
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
-    .clickable-row { cursor: pointer; }
-    .clickable-row:hover { background: #FAF9F6; }
+    .clickable-row { cursor: pointer; transition: background-color 0.15s ease; }
+    .clickable-row:hover { background: var(--bg-hover, #F4F2ED); }
     .fine-badge { color: #B42318; font-weight: 600; font-size: 13px; }
-    .fine-badge small { font-weight: 500; color: #78766E; }
+    .fine-badge small { font-weight: 500; color: var(--text-muted, #78766E); }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(16, 20, 18, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
-    .modal-card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 16px; padding: 24px; max-width: 560px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.18); }
+    .modal-card { background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #ECEAE4); border-radius: 16px; padding: 24px; max-width: 560px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.18); color: var(--text-primary, #161614); }
     .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
     .modal-header h2 { margin: 2px 0 4px; font-size: 20px; }
-    .close-btn { border: 1px solid #E2DFD7; background: #FAF9F6; border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
+    .close-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
     .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .detail-item { background: #FAF9F6; border: 1px solid #ECEAE4; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
-    .detail-label { font-size: 11.5px; color: #78766E; font-weight: 600; }
-    .detail-value { font-size: 13.5px; font-weight: 600; color: #161614; }
+    .detail-item { background: var(--bg-surface, #FAF9F6); border: 1px solid var(--border-color, #ECEAE4); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+    .detail-label { font-size: 11.5px; color: var(--text-muted, #78766E); font-weight: 600; }
+    .detail-value { font-size: 13.5px; font-weight: 600; color: var(--text-primary, #161614); }
     .fine-text { color: #B42318; }
   `]
 })
-export class CirculationComponent implements OnInit {
+export class CirculationComponent implements OnInit, AfterViewInit {
+  @ViewChildren('tabBtn') tabButtons!: QueryList<ElementRef<HTMLButtonElement>>;
+
+  readonly tabs: { key: 'all' | 'open' | 'overdue' | 'returned'; label: string }[] = [
+    { key: 'all', label: 'All borrows' },
+    { key: 'open', label: 'Borrowed' },
+    { key: 'overdue', label: 'Overdue' },
+    { key: 'returned', label: 'Returned' }
+  ];
+
   readonly loading = signal(true);
+  readonly refreshing = signal(false);
   readonly showIssue = signal(false);
   readonly tab = signal<'all' | 'open' | 'overdue' | 'returned'>('all');
+  readonly pillLeft = signal(0);
+  readonly pillWidth = signal(92);
   readonly loans = signal<LoanItem[]>([]);
   readonly selectedLoan = signal<LoanItem | null>(null);
   readonly error = signal<string | null>(null);
@@ -225,16 +257,34 @@ export class CirculationComponent implements OnInit {
   constructor(private http: HttpClient) {}
 
   ngOnInit(): void {
-    this.loadLoans();
+    this.loadLoans(true);
+  }
+
+  ngAfterViewInit(): void {
+    setTimeout(() => this.updatePillPosition(), 0);
   }
 
   setTab(next: 'all' | 'open' | 'overdue' | 'returned'): void {
     this.tab.set(next);
-    this.loadLoans();
+    this.updatePillPosition();
+    this.loadLoans(false);
   }
 
-  loadLoans(): void {
-    this.loading.set(true);
+  private updatePillPosition(): void {
+    const idx = this.tabs.findIndex((t) => t.key === this.tab());
+    const btn = this.tabButtons?.toArray()[idx]?.nativeElement;
+    if (btn) {
+      this.pillLeft.set(btn.offsetLeft - 4);
+      this.pillWidth.set(btn.offsetWidth);
+    }
+  }
+
+  loadLoans(initial = false): void {
+    if (initial) {
+      this.loading.set(true);
+    } else {
+      this.refreshing.set(true);
+    }
     this.error.set(null);
     const t = this.tab();
     const url = t === 'overdue'
@@ -249,9 +299,11 @@ export class CirculationComponent implements OnInit {
       next: (res) => {
         this.loans.set(res.items);
         this.loading.set(false);
+        this.refreshing.set(false);
       },
       error: (err) => {
         this.loading.set(false);
+        this.refreshing.set(false);
         this.error.set(err?.status === 401 ? 'Sign in to view borrows.' : 'Could not load borrows.');
       }
     });

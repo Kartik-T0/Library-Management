@@ -12,10 +12,10 @@
   --bg-page: #0F1412;
   --bg-surface: #141B18;
   --bg-card: #1A231F;
-  --bg-hover: #24302B;
+  --bg-hover: #222E29;
   --border-color: #2A3832;
-  --text-primary: #F1F5F3;
-  --text-muted: #9CB0A6;
+  --text-primary: #D8E2DD;
+  --text-muted: #8FA399;
 }
 
 html, body {
@@ -37,10 +37,23 @@ html, body {
 :root[data-theme="dark"] .activity-card,
 :root[data-theme="dark"] .book-card,
 :root[data-theme="dark"] .auth-card,
-:root[data-theme="dark"] .date-pill {
+:root[data-theme="dark"] .date-pill,
+:root[data-theme="dark"] .modal-card,
+:root[data-theme="dark"] .origin-menu,
+:root[data-theme="dark"] .row-origin-menu {
   background: var(--bg-card) !important;
   border-color: var(--border-color) !important;
   color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .empty-state,
+:root[data-theme="dark"] .detail-item,
+:root[data-theme="dark"] .copy-row,
+:root[data-theme="dark"] .sk-row,
+:root[data-theme="dark"] .sk-line {
+  background: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-muted) !important;
 }
 
 :root[data-theme="dark"] h1,
@@ -53,18 +66,44 @@ html, body {
 :root[data-theme="dark"] .title,
 :root[data-theme="dark"] .t-title,
 :root[data-theme="dark"] .name,
+:root[data-theme="dark"] .detail-value,
 :root[data-theme="dark"] td,
 :root[data-theme="dark"] label {
   color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .subtitle,
+:root[data-theme="dark"] .sub,
+:root[data-theme="dark"] .detail-label,
+:root[data-theme="dark"] .book-author,
+:root[data-theme="dark"] .stat-sub,
+:root[data-theme="dark"] .t-sub,
+:root[data-theme="dark"] th {
+  color: var(--text-muted) !important;
+}
+
+:root[data-theme="dark"] th,
+:root[data-theme="dark"] td {
+  border-bottom-color: var(--border-color) !important;
+}
+
+:root[data-theme="dark"] .clickable-row:hover,
+:root[data-theme="dark"] .book-card:hover,
+:root[data-theme="dark"] .mini-btn:hover {
+  background: var(--bg-hover) !important;
 }
 
 :root[data-theme="dark"] input,
 :root[data-theme="dark"] select,
 :root[data-theme="dark"] .search-box,
 :root[data-theme="dark"] .search-loans,
+:root[data-theme="dark"] .inline-search,
+:root[data-theme="dark"] .filter-select,
 :root[data-theme="dark"] .sort-btn,
 :root[data-theme="dark"] .view-btn,
-:root[data-theme="dark"] .mini-btn {
+:root[data-theme="dark"] .mini-btn,
+:root[data-theme="dark"] .close-btn,
+:root[data-theme="dark"] .page-btn {
   background: var(--bg-surface) !important;
   border-color: var(--border-color) !important;
   color: var(--text-primary) !important;
@@ -78,6 +117,16 @@ html, body {
 :root[data-theme="dark"] .tabs button.active {
   background: var(--bg-hover) !important;
   color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .alert.error {
+  background: rgba(180, 35, 24, 0.18) !important;
+  color: #FCA5A5 !important;
+}
+
+:root[data-theme="dark"] .alert.success {
+  background: rgba(30, 111, 67, 0.22) !important;
+  color: #86EFAC !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
