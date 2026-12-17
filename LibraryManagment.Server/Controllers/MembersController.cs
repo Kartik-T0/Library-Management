@@ -98,7 +98,7 @@ public class MembersController(IMemberService memberService) : ControllerBase
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
         if (!Guid.TryParse(raw, out var userId)) return Unauthorized();
-
+ 
         var own = await memberService.GetOwnProfileAsync(userId, ct);
         if (!own.Succeeded) return Problem(detail: own.Error, statusCode: own.StatusCode);
 

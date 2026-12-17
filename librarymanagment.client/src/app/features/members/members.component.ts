@@ -357,7 +357,7 @@ interface PagedMembers {
                 <button
                   type="button"
                   class="mini-btn warn"
-                  (click)="confirmDelete(m, false)">
+                  (click)="confirmDelete(m, true)">
                   Delete
                 </button>
               </td>
