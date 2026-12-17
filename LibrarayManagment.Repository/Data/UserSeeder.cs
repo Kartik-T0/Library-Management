@@ -18,7 +18,9 @@ public static class UserSeeder
             {
                 (Email: $"admin@{tenant.Subdomain}.org", First: "Alex", Last: "Admin", Role: RoleNames.TenantAdmin),
                 (Email: $"librarian@{tenant.Subdomain}.org", First: "Jamie", Last: "Librarian", Role: RoleNames.Librarian),
-                (Email: $"member@{tenant.Subdomain}.org", First: "Olivia", Last: "Member", Role: RoleNames.Member)
+                (Email: $"member@{tenant.Subdomain}.org", First: "Olivia", Last: "Member", Role: RoleNames.Member),
+                (Email: $"phoenix@{tenant.Subdomain}.org", First: "Phoenix", Last: "Baker", Role: RoleNames.Member),
+                (Email: $"lana@{tenant.Subdomain}.org", First: "Lana", Last: "Steiner", Role: RoleNames.Member)
             };
 
             foreach (var u in demoUsers)
@@ -49,7 +51,58 @@ public static class UserSeeder
                 {
                     await userManager.AddToRoleAsync(existing, u.Role);
                 }
+
+                // Link any existing Member record with this email in the tenant
+                var memberRecord = await db.Members
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(m => m.TenantId == tenant.Id && m.Email == u.Email && m.UserId == null);
+                if (memberRecord is not null)
+                {
+                    memberRecord.UserId = existing.Id;
+                    await db.SaveChangesAsync();
+                }
             }
         }
+
+        // Link any unlinked Member records to matching AppUser accounts by email in the same tenant
+        var unlinkedMembers = await db.Members.IgnoreQueryFilters()
+            .Where(m => m.UserId == null && m.Email != string.Empty)
+            .ToListAsync();
+        foreach (var um in unlinkedMembers)
+        {
+            var matchedUser = await db.Users.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.TenantId == um.TenantId && u.NormalizedEmail == um.Email.ToUpperInvariant());
+            if (matchedUser is not null)
+            {
+                um.UserId = matchedUser.Id;
+            }
+        }
+        if (unlinkedMembers.Any(m => m.UserId != null)) await db.SaveChangesAsync();
+
+        // Normalize all existing member profiles: capitalize names and enforce 10-digit phone numbers
+        var allMembers = await db.Members.IgnoreQueryFilters().ToListAsync();
+        var changed = false;
+        foreach (var m in allMembers)
+        {
+            var capFirst = string.Join(' ', m.FirstName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => char.ToUpperInvariant(w[0]) + (w.Length > 1 ? w[1..].ToLowerInvariant() : string.Empty)));
+            var capLast = string.Join(' ', m.LastName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => char.ToUpperInvariant(w[0]) + (w.Length > 1 ? w[1..].ToLowerInvariant() : string.Empty)));
+            if (m.FirstName != capFirst) { m.FirstName = capFirst; changed = true; }
+            if (m.LastName != capLast) { m.LastName = capLast; changed = true; }
+
+            var digits = new string((m.Phone ?? string.Empty).Where(char.IsDigit).ToArray());
+            if (digits.Length != 10)
+            {
+                m.Phone = "9876543210";
+                changed = true;
+            }
+            else if (m.Phone != digits)
+            {
+                m.Phone = digits;
+                changed = true;
+            }
+        }
+        if (changed) await db.SaveChangesAsync();
     }
 }

@@ -102,6 +102,8 @@ interface PagedBooks {
             <img
               [src]="coverSrc(b)"
               [alt]="b.title"
+              loading="lazy"
+              decoding="async"
               (error)="onImgError($event)" />
           </div>
           <div class="book-body">

@@ -19,7 +19,8 @@ public static class RolePermissionMap
             Permissions.FinesManage,
             Permissions.FinesView,
             Permissions.HoldsPlace,
-            Permissions.HoldsManage
+            Permissions.HoldsManage,
+            Permissions.AnnouncementsManage
         ],
         [RoleNames.Member] =
         [

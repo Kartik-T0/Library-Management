@@ -100,13 +100,15 @@ interface PagedLoans {
                 <ng-template #noFine><span class="sub">—</span></ng-template>
               </td>
               <td><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status === 'Open' ? 'Borrowed' : l.status }}</span></td>
-              <td class="actions" (click)="$event.stopPropagation()">
-                <button *ngIf="l.status === 'Open'" type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
-                <app-hold-button
-                  *ngIf="l.status === 'Open'"
-                  label="Hold to return"
-                  confirmedLabel="✓ Returned"
-                  (confirmedAction)="returnLoan(l.id)" />
+              <td class="actions-cell" (click)="$event.stopPropagation()">
+                <div class="actions">
+                  <button *ngIf="l.status === 'Open'" type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
+                  <app-hold-button
+                    *ngIf="l.status === 'Open'"
+                    label="Hold to return"
+                    confirmedLabel="✓ Returned"
+                    (confirmedAction)="returnLoan(l.id)" />
+                </div>
               </td>
             </tr>
           </tbody>

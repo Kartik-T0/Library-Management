@@ -21,7 +21,15 @@ export class AuthService {
 
   readonly accessToken = signal<string | null>(sessionStorage.getItem(this.ACCESS_KEY));
   readonly currentUser = signal<AuthUserMe | null>(null);
-  readonly isAuthenticated = computed(() => !!this.accessToken());
+  readonly isAuthenticated = computed(() => {
+    const token = this.accessToken();
+    if (!token) return false;
+    const exp = this.jwtPayload()?.['exp'];
+    if (typeof exp === 'number' && exp * 1000 <= Date.now()) {
+      return false;
+    }
+    return true;
+  });
 
   private readonly jwtPayload = computed<Record<string, unknown> | null>(() => {
     const token = this.accessToken();
@@ -38,6 +46,12 @@ export class AuthService {
     const p = this.jwtPayload();
     const email = p?.['email'];
     return typeof email === 'string' && email.length > 0 ? email : null;
+  });
+
+  readonly jwtName = computed<string | null>(() => {
+    const p = this.jwtPayload();
+    const name = p?.['name'];
+    return typeof name === 'string' && name.trim().length > 0 ? name.trim() : null;
   });
 
   readonly roleLabel = computed<string>(() => {
@@ -125,6 +139,10 @@ export class AuthService {
     sessionStorage.removeItem(this.REFRESH_KEY);
     this.accessToken.set(null);
     this.currentUser.set(null);
+    if (typeof window !== 'undefined' && !window.location.pathname.endsWith('/login')) {
+      const seg = window.location.pathname.split('/').filter(Boolean)[0] || 'central';
+      window.location.assign(`/${seg}/login`);
+    }
   }
 
   private saveTokens(res: AuthTokensResponse): void {

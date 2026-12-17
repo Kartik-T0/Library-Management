@@ -129,6 +129,90 @@ html, body {
   color: #86EFAC !important;
 }
 
+:root[data-theme="dark"] .stat-icon.green {
+  background: rgba(46, 111, 82, 0.24) !important;
+  color: #6EE7B7 !important;
+}
+
+:root[data-theme="dark"] .stat-icon.purple {
+  background: rgba(139, 92, 246, 0.22) !important;
+  color: #C4B5FD !important;
+}
+
+:root[data-theme="dark"] .stat-icon.blue {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #93C5FD !important;
+}
+
+:root[data-theme="dark"] .stat-icon.amber {
+  background: rgba(245, 158, 11, 0.22) !important;
+  color: #FCD34D !important;
+}
+
+:root[data-theme="dark"] .status-pill.borrowed,
+:root[data-theme="dark"] .pill.open,
+:root[data-theme="dark"] .pill.fulfilled,
+:root[data-theme="dark"] .pill.waived {
+  background: rgba(59, 130, 246, 0.2) !important;
+  color: #93C5FD !important;
+}
+
+:root[data-theme="dark"] .status-pill.returned,
+:root[data-theme="dark"] .status-pill.active,
+:root[data-theme="dark"] .pill.returned,
+:root[data-theme="dark"] .pill.active,
+:root[data-theme="dark"] .pill.paid,
+:root[data-theme="dark"] .pill.readyforpickup,
+:root[data-theme="dark"] .cat-pill {
+  background: rgba(46, 111, 82, 0.24) !important;
+  color: #86EFAC !important;
+}
+
+:root[data-theme="dark"] .status-pill.overdue,
+:root[data-theme="dark"] .status-pill.deactivated,
+:root[data-theme="dark"] .status-pill.expired,
+:root[data-theme="dark"] .pill.deactivated,
+:root[data-theme="dark"] .pill.cancelled,
+:root[data-theme="dark"] .pill.expired,
+:root[data-theme="dark"] .pill.unpaid {
+  background: rgba(220, 38, 38, 0.2) !important;
+  color: #FCA5A5 !important;
+}
+
+:root[data-theme="dark"] .status-pill.suspended,
+:root[data-theme="dark"] .pill.waiting,
+:root[data-theme="dark"] .pill.suspended,
+:root[data-theme="dark"] .pill.partiallypaid {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #FCD34D !important;
+}
+
+:root[data-theme="dark"] .hold-btn {
+  background: rgba(220, 38, 38, 0.16) !important;
+  border-color: rgba(248, 113, 113, 0.35) !important;
+  color: #FCA5A5 !important;
+}
+
+:root[data-theme="dark"] .hold-btn .fill {
+  background: rgba(220, 38, 38, 0.32) !important;
+}
+
+:root[data-theme="dark"] .toggle-track {
+  background: #24302B !important;
+}
+
+:root[data-theme="dark"] .toggle-thumb {
+  background: #9CB0A6 !important;
+}
+
+:root[data-theme="dark"] .toggle-track.checked {
+  background: #1C3A2C !important;
+}
+
+:root[data-theme="dark"] .toggle-track.checked .toggle-thumb {
+  background: #D9F2B4 !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

@@ -88,6 +88,9 @@ interface CirculationPolicy {
           <button type="submit" appMagnetic class="save-btn" [disabled]="saving()">
             {{ saving() ? 'Saving...' : 'Save policy' }}
           </button>
+          <button type="button" class="reset-btn" [disabled]="saving()" (click)="resetDefaults()">
+            Reset to defaults
+          </button>
           <span class="updated" *ngIf="policy.updatedAtUtc">Last updated: {{ policy.updatedAtUtc | date:'medium' }}</span>
         </div>
       </form>
@@ -120,6 +123,13 @@ interface CirculationPolicy {
       padding: 10px 20px; font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
     .save-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .reset-btn {
+      background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614);
+      border: 1px solid var(--border-color, #E2DFD7); border-radius: 999px;
+      padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
+    }
+    .reset-btn:hover { background: var(--bg-hover, #F1EFE9); }
+    .reset-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .updated { font-size: 12px; color: #78766E; }
     .alert { padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
     .alert.error { background: #FCECE8; color: #B42318; }
@@ -157,6 +167,21 @@ export class SettingsComponent implements OnInit {
         this.error.set(err?.status === 401 ? 'Sign in to view circulation policy.' : 'Could not load policy.');
       }
     });
+  }
+
+  resetDefaults(): void {
+    this.policy = {
+      ...this.policy,
+      loanPeriodDays: 14,
+      skipWeekends: false,
+      maxItemsPerMember: 5,
+      maxRenewals: 2,
+      allowRenewalWhenOverdue: false,
+      blockRenewalWhenHeld: true,
+      gracePeriodDays: 0,
+      fineBlockThreshold: null
+    };
+    this.savePolicy();
   }
 
   savePolicy(): void {

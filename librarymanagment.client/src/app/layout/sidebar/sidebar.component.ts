@@ -29,7 +29,7 @@ import { AuthService } from '../../core/services/auth.service';
             <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>
             <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
           </svg>
-          <span>Overview</span>
+          <span>Dashboard</span>
           <span class="active-dot"></span>
         </a>
         <a *ngIf="authService.hasPermission('books.view')" [routerLink]="['/', tenantSlug, 'catalog']" routerLinkActive="active" class="nav-item">

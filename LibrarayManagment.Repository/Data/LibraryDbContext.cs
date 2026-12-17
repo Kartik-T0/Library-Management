@@ -22,6 +22,10 @@ public class LibraryDbContext(
     public DbSet<CirculationPolicy> CirculationPolicies => Set<CirculationPolicy>();
     public DbSet<Hold> Holds => Set<Hold>();
     public DbSet<Fine> Fines => Set<Fine>();
+    public DbSet<Notice> Notices => Set<Notice>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<RenewalRequest> RenewalRequests => Set<RenewalRequest>();
+    public DbSet<ProfileOtp> ProfileOtps => Set<ProfileOtp>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

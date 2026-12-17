@@ -1,5 +1,7 @@
-import { Component, HostListener, Input, signal } from '@angular/core';
+import { Component, HostListener, Input, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
 import { Router, RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
@@ -8,7 +10,7 @@ import { ThemeService } from '../../core/services/theme.service';
 @Component({
   selector: 'app-topbar',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   template: `
     <header class="topbar">
       <div class="breadcrumb">
@@ -18,6 +20,35 @@ import { ThemeService } from '../../core/services/theme.service';
       </div>
 
       <div class="topbar-actions">
+        <div class="menu-anchor" *ngIf="authService.isAuthenticated()">
+          <button type="button" class="bell-btn" aria-label="Notifications" (click)="toggleMenu('notices')">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+            </svg>
+            <span class="bell-dot" *ngIf="notices().length + announcements().length > 0"></span>
+          </button>
+
+          <div class="origin-menu notices-menu" [class.open]="openMenu() === 'notices'" (click)="$event.stopPropagation()">
+            <div class="menu-title">Notices &amp; Announcements</div>
+            <form *ngIf="authService.hasPermission('announcements.manage')" (ngSubmit)="postAnnouncement()" class="ann-form">
+              <input [(ngModel)]="annTitle" name="annTitle" placeholder="Announcement title" required />
+              <textarea [(ngModel)]="annBody" name="annBody" rows="2" placeholder="Write announcement for members..." required></textarea>
+              <button type="submit" class="ann-btn" [disabled]="postingAnn()">{{ postingAnn() ? 'Posting...' : 'Post announcement' }}</button>
+            </form>
+            <div class="notice-empty" *ngIf="notices().length === 0 && announcements().length === 0">
+              No new notices.
+            </div>
+            <div class="notice-item" *ngFor="let n of notices()">
+              <div class="notice-kind">{{ n.kind }}</div>
+              <div class="notice-msg">{{ n.message }}</div>
+            </div>
+            <div class="notice-item ann" *ngFor="let a of announcements()">
+              <div class="notice-kind">{{ a.title }} · {{ a.createdByName }}</div>
+              <div class="notice-msg">{{ a.body }}</div>
+            </div>
+          </div>
+        </div>
+
         <button
           type="button"
           class="theme-switch"
@@ -99,6 +130,37 @@ import { ThemeService } from '../../core/services/theme.service';
       align-items: center;
       gap: 14px;
     }
+    .bell-btn {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-color, #E6E3DC);
+      background: var(--bg-card, #FFFFFF);
+      color: var(--text-primary, #1C1B18);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .bell-dot {
+      position: absolute;
+      top: 6px;
+      right: 7px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #D97706;
+    }
+    .notices-menu { min-width: 290px; max-height: 340px; overflow-y: auto; }
+    .notice-empty { padding: 10px; font-size: 12.5px; color: var(--text-muted, #78766E); }
+    .notice-item { padding: 8px 10px; border-radius: 8px; background: var(--bg-surface, #FAF9F6); margin-bottom: 6px; }
+    .notice-kind { font-size: 11px; font-weight: 700; color: #2E6F52; margin-bottom: 2px; }
+    .notice-msg { font-size: 12.5px; color: var(--text-primary, #1C1B18); }
+    .ann-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 10px; border-bottom: 1px solid var(--border-color, #ECEAE4); margin-bottom: 8px; }
+    .ann-form input, .ann-form textarea { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; font-family: inherit; outline: none; }
+    .ann-btn { background: #122B22; color: #D9F2B4; border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .ann-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .theme-switch {
       border: none;
       background: transparent;
@@ -237,23 +299,68 @@ import { ThemeService } from '../../core/services/theme.service';
     }
   `]
 })
-export class TopbarComponent {
-  @Input() pageTitle = 'Overview';
-  readonly openMenu = signal<'profile' | null>(null);
+export class TopbarComponent implements OnInit {
+  @Input() pageTitle = 'Dashboard';
+  readonly openMenu = signal<'profile' | 'notices' | null>(null);
+  readonly notices = signal<{ id: string; kind: string; message: string }[]>([]);
+  readonly announcements = signal<{ id: string; title: string; body: string; createdByName: string }[]>([]);
+  readonly postingAnn = signal(false);
+  annTitle = '';
+  annBody = '';
 
   constructor(
     public authService: AuthService,
     public tenantService: TenantService,
     public themeService: ThemeService,
+    private http: HttpClient,
     private router: Router
   ) {}
 
-  toggleMenu(menu: 'profile'): void {
-    this.openMenu.set(this.openMenu() === menu ? null : menu);
+  ngOnInit(): void {
+    if (this.authService.isAuthenticated()) {
+      this.loadNotifications();
+    }
+  }
+
+  toggleMenu(menu: 'profile' | 'notices'): void {
+    const next = this.openMenu() === menu ? null : menu;
+    this.openMenu.set(next);
+    if (next === 'notices') {
+      this.loadNotifications();
+    }
+  }
+
+  postAnnouncement(): void {
+    if (!this.annTitle.trim() || !this.annBody.trim()) return;
+    this.postingAnn.set(true);
+    this.http.post<{ id: string; title: string; body: string; createdByName: string }>('/api/announcements', {
+      title: this.annTitle,
+      body: this.annBody
+    }).subscribe({
+      next: (created) => {
+        this.announcements.update((list) => [created, ...list]);
+        this.annTitle = '';
+        this.annBody = '';
+        this.postingAnn.set(false);
+      },
+      error: () => this.postingAnn.set(false)
+    });
+  }
+
+  private loadNotifications(): void {
+    this.http.get<{ id: string; kind: string; message: string }[]>('/api/me/notices').subscribe({
+      next: (res) => this.notices.set(res),
+      error: () => {}
+    });
+    this.http.get<{ id: string; title: string; body: string; createdByName: string }[]>('/api/announcements').subscribe({
+      next: (res) => this.announcements.set(res),
+      error: () => {}
+    });
   }
 
   displayName(): string {
     return (
+      this.authService.jwtName() ||
       this.authService.currentUser()?.email ||
       this.authService.jwtEmail() ||
       (this.authService.isAuthenticated() ? this.authService.roleLabel() : 'Guest')
@@ -261,8 +368,16 @@ export class TopbarComponent {
   }
 
   userInitials(): string {
-    const name = this.authService.currentUser()?.email || this.authService.jwtEmail();
-    if (name) return name.slice(0, 2).toUpperCase();
+    const fullName = this.authService.jwtName();
+    if (fullName) {
+      const parts = fullName.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) {
+        return (parts[0][0] + parts[1][0]).toUpperCase();
+      }
+      return fullName.slice(0, 2).toUpperCase();
+    }
+    const email = this.authService.currentUser()?.email || this.authService.jwtEmail();
+    if (email) return email.slice(0, 2).toUpperCase();
     return this.authService.isAuthenticated() ? 'ME' : 'GU';
   }
 

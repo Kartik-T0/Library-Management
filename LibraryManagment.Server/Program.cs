@@ -101,6 +101,7 @@ builder.Services.AddScoped<IBookService, BookService>();
 builder.Services.AddScoped<ICirculationService, CirculationService>();
 builder.Services.AddScoped<IHoldService, HoldService>();
 builder.Services.AddScoped<IFineService, FineService>();
+builder.Services.AddScoped<IMemberPortalService, MemberPortalService>();
 builder.Services.AddHostedService<HoldExpiryBackgroundService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpClient();

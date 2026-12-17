@@ -28,15 +28,25 @@ public class MemberService(
             var nextNum = await GetNextSequenceNumberAsync(ct);
             var now = DateTime.UtcNow;
 
+            var phone = (request.Phone ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+            {
+                return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
+            }
+
+            var existingUser = await db.Users.FirstOrDefaultAsync(
+                u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
+
             var member = new Member
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
+                UserId = existingUser?.Id,
                 MembershipId = $"MEM-{nextNum:D4}",
-                FirstName = request.FirstName.Trim(),
-                LastName = request.LastName.Trim(),
+                FirstName = CapitalizeName(request.FirstName),
+                LastName = CapitalizeName(request.LastName),
                 Email = request.Email.Trim(),
-                Phone = request.Phone.Trim(),
+                Phone = phone,
                 Status = MemberStatus.Active,
                 JoinedOnUtc = now,
                 ExpiresOnUtc = request.ExpiresOnUtc?.ToUniversalTime() ?? now.AddYears(1),
@@ -67,10 +77,16 @@ public class MemberService(
             return ServiceResult<MemberResponse>.Fail("Member not found.", 404);
         }
 
-        member.FirstName = request.FirstName.Trim();
-        member.LastName = request.LastName.Trim();
+        var phone = (request.Phone ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
+        }
+
+        member.FirstName = CapitalizeName(request.FirstName);
+        member.LastName = CapitalizeName(request.LastName);
         member.Email = request.Email.Trim();
-        member.Phone = request.Phone.Trim();
+        member.Phone = phone;
         if (request.ExpiresOnUtc.HasValue)
         {
             member.ExpiresOnUtc = request.ExpiresOnUtc.Value.ToUniversalTime();
@@ -161,10 +177,16 @@ public class MemberService(
             return ServiceResult<MemberResponse>.Fail("Member profile not found.", 404);
         }
 
-        member.FirstName = request.FirstName.Trim();
-        member.LastName = request.LastName.Trim();
+        var phone = (request.Phone ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
+        }
+
+        member.FirstName = CapitalizeName(request.FirstName);
+        member.LastName = CapitalizeName(request.LastName);
         member.Email = request.Email.Trim();
-        member.Phone = request.Phone.Trim();
+        member.Phone = phone;
         member.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
@@ -212,6 +234,14 @@ public class MemberService(
             .SumAsync(f => f.Amount - f.PaidAmount, ct);
 
         return unpaidBalance <= fineOptions.Value.BorrowBlockThreshold;
+    }
+
+    private static string CapitalizeName(string value)
+    {
+        var trimmed = value.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+        return string.Join(' ', trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => char.ToUpperInvariant(w[0]) + (w.Length > 1 ? w[1..].ToLowerInvariant() : string.Empty)));
     }
 
     private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)

@@ -1,6 +1,8 @@
 import { AfterViewInit, Component, ElementRef, OnInit, QueryList, ViewChildren, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { HttpClient } from '@angular/common/http';
+import { AuthService } from '../../core/services/auth.service';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
@@ -38,7 +40,7 @@ interface LoanRow {
       <div class="page-header">
         <div>
           <div class="eyebrow"><span class="dot"></span> Library workspace</div>
-          <h1>Library overview</h1>
+          <h1>Library dashboard</h1>
           <p class="subtitle">Your collection, community, and circulation at a glance.</p>
         </div>
         <div class="date-pill">
@@ -254,42 +256,42 @@ interface LoanRow {
       </section>
 
       <div *ngIf="selectedLoan() as detail" (click)="selectedLoan.set(null)"
-           style="position:fixed;inset:0;background:rgba(16,20,18,0.45);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;">
+           style="position:fixed;inset:0;background:rgba(16,20,18,0.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;">
         <div (click)="$event.stopPropagation()"
-             style="background:#fff;border:1px solid #ECEAE4;border-radius:16px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.18);">
+             style="background:var(--bg-card,#fff);border:1px solid var(--border-color,#ECEAE4);color:var(--text-primary,#161614);border-radius:16px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.28);">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
             <div>
               <div style="font-size:12px;font-weight:600;color:#2E6F52;">Borrow details</div>
               <h2 style="margin:4px 0 2px;font-size:20px;">{{ detail.title }}</h2>
-              <div style="font-size:13px;color:#6E6C64;">{{ detail.author }}</div>
+              <div style="font-size:13px;color:var(--text-muted,#6E6C64);">{{ detail.author }}</div>
             </div>
             <button type="button" (click)="selectedLoan.set(null)"
-                    style="border:1px solid #E2DFD7;background:#FAF9F6;border-radius:8px;width:32px;height:32px;cursor:pointer;font-weight:700;">✕</button>
+                    style="border:1px solid var(--border-color,#E2DFD7);background:var(--bg-surface,#FAF9F6);color:var(--text-primary,#161614);border-radius:8px;width:32px;height:32px;cursor:pointer;font-weight:700;">✕</button>
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Member</div>
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Member</div>
               <div style="font-size:13.5px;font-weight:600;">{{ detail.memberName }}</div>
             </div>
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Status</div>
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Status</div>
               <div style="font-size:13.5px;font-weight:600;">{{ detail.status }}</div>
             </div>
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Borrowed date</div>
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Borrowed date</div>
               <div style="font-size:13.5px;font-weight:600;">{{ detail.borrowedDate }}</div>
             </div>
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Due date</div>
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Due date</div>
               <div style="font-size:13.5px;font-weight:600;">{{ detail.dueDate }}</div>
             </div>
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Returned date</div>
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Returned date</div>
               <div style="font-size:13.5px;font-weight:600;">{{ detail.returnedDate || 'Not yet returned' }}</div>
             </div>
-            <div style="background:#FAF9F6;border:1px solid #ECEAE4;border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:#78766E;font-weight:600;">Fine accumulated</div>
-              <div style="font-size:13.5px;font-weight:600;" [style.color]="detail.fineAmount > 0 ? '#B42318' : '#161614'">
+            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
+              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Fine accumulated</div>
+              <div style="font-size:13.5px;font-weight:600;" [style.color]="detail.fineAmount > 0 ? '#F87171' : 'var(--text-primary,#161614)'">
                 ₹{{ detail.fineAmount | number:'1.2-2' }} ({{ detail.overdueDays }}d overdue)
               </div>
             </div>
@@ -387,9 +389,63 @@ export class OverviewComponent implements OnInit, AfterViewInit {
       .sort((a, b) => (this.sortAsc ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title)));
   });
 
+  constructor(public authService: AuthService, private http: HttpClient) {}
+
   ngOnInit(): void {
-    setTimeout(() => this.loading.set(false), 450);
+    if (!this.authService.hasPermission('loans.issue')) {
+      this.loans.set([]);
+      this.http.get<{
+        activeBorrowsCount: number;
+        activeHoldsCount: number;
+        unpaidFinesCount: number;
+        unpaidFinesAmount: number;
+      }>('/api/me/summary').subscribe({
+        next: (s) => {
+          this.memberSummary.set(s);
+        },
+        error: () => {}
+      });
+      this.http.get<{ items: {
+        id: string;
+        bookTitle: string;
+        issuedOnUtc: string;
+        dueOnUtc: string;
+        returnedOnUtc: string | null;
+        overdueDays: number;
+        fineAccumulated: number;
+        status: string;
+      }[] }>('/api/me/borrows?page=1&pageSize=30').subscribe({
+        next: (res) => {
+          this.loans.set(res.items.map((item, idx) => ({
+            id: idx + 1,
+            title: item.bookTitle,
+            author: '',
+            coverBg: '#274E3E',
+            memberInitials: 'ME',
+            memberBg: '#E2F0D9',
+            memberName: 'You',
+            borrowedDate: new Date(item.issuedOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+            dueDate: new Date(item.dueOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+            returnedDate: item.returnedOnUtc ? new Date(item.returnedOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null,
+            overdueDays: item.overdueDays,
+            fineAmount: item.fineAccumulated,
+            status: item.status === 'Open' ? 'Borrowed' : 'Returned'
+          })));
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false)
+      });
+    } else {
+      setTimeout(() => this.loading.set(false), 300);
+    }
   }
+
+  readonly memberSummary = signal<{
+    activeBorrowsCount: number;
+    activeHoldsCount: number;
+    unpaidFinesCount: number;
+    unpaidFinesAmount: number;
+  } | null>(null);
 
   ngAfterViewInit(): void {
     setTimeout(() => this.updatePillPosition(), 0);

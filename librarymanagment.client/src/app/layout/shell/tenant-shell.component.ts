@@ -48,7 +48,7 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
 })
 export class TenantShellComponent implements OnInit {
   tenantSlug = 'central';
-  pageTitle = 'Overview';
+  pageTitle = 'Dashboard';
 
   constructor(
     private route: ActivatedRoute,

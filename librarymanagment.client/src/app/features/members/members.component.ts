@@ -61,15 +61,47 @@ interface PagedMembers {
         <h3>My member profile</h3>
         <div *ngIf="ownProfile(); else noProfile">
           <p class="meta">Membership ID: <strong>{{ ownProfile()!.membershipId }}</strong> · Status: <strong>{{ ownProfile()!.status }}</strong></p>
-          <form (ngSubmit)="saveOwnProfile()" class="form-card">
-            <div class="grid-2">
-              <label><span>First name</span><input [(ngModel)]="ownEdit.firstName" name="ofn" required /></label>
-              <label><span>Last name</span><input [(ngModel)]="ownEdit.lastName" name="oln" required /></label>
-              <label><span>Email</span><input type="email" [(ngModel)]="ownEdit.email" name="oem" required /></label>
-              <label><span>Phone</span><input [(ngModel)]="ownEdit.phone" name="oph" /></label>
-            </div>
-            <button type="submit" class="save-btn">Save profile</button>
-          </form>
+          <div class="grid-2" style="margin-top:12px;">
+            <div class="detail-item"><span class="detail-label">First name</span><span class="detail-value">{{ ownProfile()!.firstName }}</span></div>
+            <div class="detail-item"><span class="detail-label">Last name</span><span class="detail-value">{{ ownProfile()!.lastName }}</span></div>
+            <div class="detail-item"><span class="detail-label">Email</span><span class="detail-value">{{ ownProfile()!.email }}</span></div>
+            <div class="detail-item"><span class="detail-label">Phone</span><span class="detail-value">{{ ownProfile()!.phone || '—' }}</span></div>
+          </div>
+          <p class="muted" style="margin-top:10px;">Contact a librarian to update your email, phone, or membership details.</p>
+
+          <h3 style="margin-top:24px;">My borrow history (last 90 days)</h3>
+          <div class="empty-state" *ngIf="myBorrows().length === 0">No borrows in the last 90 days.</div>
+          <table class="members-table" *ngIf="myBorrows().length > 0">
+            <thead>
+              <tr>
+                <th>Book / Barcode</th>
+                <th>Borrowed</th>
+                <th>Due date</th>
+                <th>Returned</th>
+                <th>Renewals</th>
+                <th>Fine</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let b of myBorrows()">
+                <td>
+                  <div class="name">{{ b.bookTitle }}</div>
+                  <div class="mono sub">{{ b.barcode }}</div>
+                </td>
+                <td>{{ b.issuedOnUtc | date:'mediumDate' }}</td>
+                <td>{{ b.dueOnUtc | date:'mediumDate' }}</td>
+                <td>{{ b.returnedOnUtc ? (b.returnedOnUtc | date:'mediumDate') : '—' }}</td>
+                <td>{{ b.renewalCount }}</td>
+                <td>{{ b.fineAccumulated > 0 ? (b.currency + ' ' + (b.fineAccumulated | number:'1.2-2')) : '—' }}</td>
+                <td><span class="status-pill" [ngClass]="b.status === 'Open' ? 'active' : 'returned'">• {{ b.status === 'Open' ? 'Borrowed' : b.status }}</span></td>
+                <td>
+                  <button *ngIf="b.status === 'Open'" type="button" class="mini-btn" (click)="requestRenewal(b.id)">Request renewal</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
         <ng-template #noProfile>
           <p class="muted">No member profile is linked to your account yet.</p>
@@ -80,7 +112,9 @@ interface PagedMembers {
       <div *ngIf="!selfServiceOnly()" class="card">
         <div class="toolbar">
           <div class="search-box">
-            <span>🔍</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted,#78766E);flex-shrink:0;" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
             <input [(ngModel)]="search" (ngModelChange)="loadMembers(1)" placeholder="Search by name, email, or ID..." />
           </div>
           <span class="total">{{ totalCount() }} total</span>
@@ -168,6 +202,10 @@ interface PagedMembers {
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
+    .detail-item { background: var(--bg-surface, #FAF9F6); border: 1px solid var(--border-color, #ECEAE4); border-radius: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 4px; }
+    .detail-label { font-size: 11.5px; color: var(--text-muted, #78766E); font-weight: 600; }
+    .detail-value { font-size: 14px; font-weight: 600; color: var(--text-primary, #161614); }
+    .empty-state { padding: 18px 14px; text-align: center; color: var(--text-muted, #6E6C64); font-size: 13.5px; background: var(--bg-surface, #FAF9F6); border: 1px dashed var(--border-color, #E2DFD7); border-radius: 10px; }
   `]
 })
 export class MembersComponent implements OnInit {
@@ -219,6 +257,10 @@ export class MembersComponent implements OnInit {
       next: (p) => {
         this.ownProfile.set(p);
         this.ownEdit = { firstName: p.firstName, lastName: p.lastName, email: p.email, phone: p.phone };
+        this.http.get<{ items: any[] }>('/api/me/borrows?page=1&pageSize=30').subscribe({
+          next: (res) => this.myBorrows.set(res.items),
+          error: () => {}
+        });
       },
       error: () => this.ownProfile.set(null)
     });
@@ -241,6 +283,28 @@ export class MembersComponent implements OnInit {
     this.http.patch<MemberItem>(`/api/members/${id}/status`, { status }).subscribe({
       next: () => this.loadMembers(1),
       error: (err) => this.error.set(err?.error?.error || 'Could not update status.')
+    });
+  }
+
+  readonly myBorrows = signal<{
+    id: string;
+    bookTitle: string;
+    barcode: string;
+    issuedOnUtc: string;
+    dueOnUtc: string;
+    returnedOnUtc: string | null;
+    renewalCount: number;
+    fineAccumulated: number;
+    currency: string;
+    status: string;
+  }[]>([]);
+
+  requestRenewal(loanId: string): void {
+    this.error.set(null);
+    this.info.set(null);
+    this.http.post(`/api/me/borrows/${loanId}/renew-request`, {}).subscribe({
+      next: () => this.info.set('Renewal request sent to librarian.'),
+      error: (err) => this.error.set(err?.error?.detail || 'Could not request renewal.')
     });
   }
 

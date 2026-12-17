@@ -24,6 +24,14 @@ public class AuthService(
 {
     private readonly JwtOptions _jwt = jwtOptions.Value;
 
+    private static string CapitalizeName(string value)
+    {
+        var trimmed = value.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return string.Empty;
+        return string.Join(' ', trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(w => char.ToUpperInvariant(w[0]) + (w.Length > 1 ? w[1..].ToLowerInvariant() : string.Empty)));
+    }
+
     public async Task<AuthResult<AuthTokensResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         if (tenantContext.CurrentTenantId is not Guid tenantId)
@@ -37,8 +45,8 @@ public class AuthService(
             TenantId = tenantId,
             UserName = request.Email.Trim(),
             Email = request.Email.Trim(),
-            FirstName = request.FirstName.Trim(),
-            LastName = request.LastName.Trim(),
+            FirstName = CapitalizeName(request.FirstName),
+            LastName = CapitalizeName(request.LastName),
             CreatedAtUtc = DateTime.UtcNow
         };
 
@@ -50,6 +58,35 @@ public class AuthService(
         }
 
         await userManager.AddToRoleAsync(user, RoleNames.Member);
+
+        var existingMember = await db.Members.FirstOrDefaultAsync(m => m.Email == user.Email, ct);
+        if (existingMember is null)
+        {
+            var nextSeq = await db.Members.CountAsync(ct) + 1;
+            var now = DateTime.UtcNow;
+            db.Members.Add(new Member
+            {
+                Id = Guid.NewGuid(),
+                TenantId = user.TenantId,
+                UserId = user.Id,
+                MembershipId = $"MEM-{nextSeq:D4}",
+                FirstName = user.FirstName,
+                LastName = user.LastName,
+                Email = user.Email ?? string.Empty,
+                Phone = string.Empty,
+                Status = Core.Enums.MemberStatus.Active,
+                JoinedOnUtc = now,
+                ExpiresOnUtc = now.AddYears(1),
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            });
+            await db.SaveChangesAsync(ct);
+        }
+        else if (existingMember.UserId is null)
+        {
+            existingMember.UserId = user.Id;
+            await db.SaveChangesAsync(ct);
+        }
 
         var tokens = await IssueTokensAsync(user, ct);
         return AuthResult<AuthTokensResponse>.Ok(tokens);
@@ -189,6 +226,7 @@ public class AuthService(
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
+            new("name", $"{user.FirstName} {user.LastName}".Trim()),
             new("tenant_id", user.TenantId.ToString()),
             new("tenant_subdomain", tenantContext.TenantSubdomain ?? string.Empty)
         };
