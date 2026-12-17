@@ -129,5 +129,80 @@ public static class SampleDataSeeder
 
             await db.SaveChangesAsync();
         }
+
+        // Clean up synthetic test books and ensure 12 real books with valid ISBNs exist per tenant
+        foreach (var tenant in tenants)
+        {
+            var syntheticBooks = await db.Books.IgnoreQueryFilters()
+                .Where(b => b.TenantId == tenant.Id && (b.Title.StartsWith("Riverside Book ") || b.Title.StartsWith("Central Book ")))
+                .ToListAsync();
+            if (syntheticBooks.Count > 0)
+            {
+                var synIds = syntheticBooks.Select(b => b.Id).ToList();
+                var synCopies = await db.BookCopies.IgnoreQueryFilters().Where(c => synIds.Contains(c.BookId)).ToListAsync();
+                var synCopyIds = synCopies.Select(c => c.Id).ToList();
+                db.Loans.RemoveRange(db.Loans.IgnoreQueryFilters().Where(l => synCopyIds.Contains(l.BookCopyId)));
+                db.Holds.RemoveRange(db.Holds.IgnoreQueryFilters().Where(h => synIds.Contains(h.BookId)));
+                db.BookCopies.RemoveRange(synCopies);
+                db.Books.RemoveRange(syntheticBooks);
+                await db.SaveChangesAsync();
+            }
+
+            var realCatalog = new[]
+            {
+                ("Atomic Habits", "James Clear", "9780735211292", "Avery", 2018, "Non-Fiction"),
+                ("Dune", "Frank Herbert", "9780441172719", "Ace", 1965, "Fiction"),
+                ("Designing Data-Intensive Applications", "Martin Kleppmann", "9781449373320", "O'Reilly Media", 2017, "Technology"),
+                ("1984", "George Orwell", "9780451524935", "Signet Classic", 1949, "Fiction"),
+                ("The Pragmatic Programmer", "David Thomas", "9780135957059", "Addison-Wesley", 2019, "Technology"),
+                ("Thinking, Fast and Slow", "Daniel Kahneman", "9780374533557", "Farrar, Straus and Giroux", 2011, "Science"),
+                ("Project Hail Mary", "Andy Weir", "9780593135204", "Ballantine Books", 2021, "Fiction"),
+                ("Deep Work", "Cal Newport", "9781455586691", "Grand Central Publishing", 2016, "Non-Fiction"),
+                ("A Brief History of Time", "Stephen Hawking", "9780553380163", "Bantam", 1988, "Science"),
+                ("The Psychology of Money", "Morgan Housel", "9780857197689", "Harriman House", 2020, "Non-Fiction"),
+                ("To Kill a Mockingbird", "Harper Lee", "9780061120084", "Harper Perennial", 1960, "Fiction"),
+                ("Educated", "Tara Westover", "9780399590504", "Random House", 2018, "Biography")
+            };
+
+            var existingIsbns = await db.Books.IgnoreQueryFilters()
+                .Where(b => b.TenantId == tenant.Id)
+                .Select(b => b.Isbn)
+                .ToHashSetAsync();
+
+            var prefix = tenant.Subdomain.Equals("central", StringComparison.OrdinalIgnoreCase) ? "CEN" : "RIV";
+            var now = DateTime.UtcNow;
+            var seq = 4000;
+            foreach (var (title, author, isbn, pub, yr, cat) in realCatalog)
+            {
+                seq += 10;
+                if (existingIsbns.Contains(isbn)) continue;
+                var book = new Book
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    Title = title,
+                    Author = author,
+                    Isbn = isbn,
+                    Publisher = pub,
+                    PublicationYear = yr,
+                    Category = cat,
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                };
+                db.Books.Add(book);
+                db.BookCopies.Add(new BookCopy
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    BookId = book.Id,
+                    Barcode = $"{prefix}-{seq}",
+                    Status = CopyStatus.Available,
+                    Location = "Main Shelf",
+                    AcquiredOnUtc = now.AddMonths(-1),
+                    RowVersion = Guid.NewGuid().ToByteArray()
+                });
+            }
+            await db.SaveChangesAsync();
+        }
     }
 }

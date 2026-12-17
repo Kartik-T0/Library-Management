@@ -1,4 +1,4 @@
-import { Component, HostListener, Input, OnInit, signal } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, OnInit, Output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -12,11 +12,18 @@ import { ThemeService } from '../../core/services/theme.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterModule],
   template: `
-    <header class="topbar">
-      <div class="breadcrumb">
-        <span class="crumb-muted">Workspace</span>
-        <span class="crumb-sep">›</span>
-        <span class="crumb-active">{{ pageTitle }}</span>
+    <button type="button" class="menu-toggle-btn" [class.on-sidebar]="sidebarOpen" aria-label="Toggle sidebar" (click)="toggleSidebar.emit()">
+      <svg class="menu-svg" [class.rotated]="!sidebarOpen" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+      </svg>
+    </button>
+    <header class="topbar" [class.expanded]="!sidebarOpen">
+      <div class="topbar-left">
+        <div class="breadcrumb">
+          <span class="crumb-muted">Workspace</span>
+          <span class="crumb-sep">›</span>
+          <span class="crumb-active">{{ pageTitle }}</span>
+        </div>
       </div>
 
       <div class="topbar-actions">
@@ -115,6 +122,48 @@ import { ThemeService } from '../../core/services/theme.service';
       padding: 0 28px;
       box-sizing: border-box;
       z-index: 25;
+      transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .topbar.expanded {
+      left: 0;
+      padding-left: 64px;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .menu-toggle-btn {
+      position: fixed;
+      top: 18px;
+      left: 14px;
+      z-index: 40;
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--border-color, #E6E3DC);
+      background: var(--bg-card, #FFFFFF);
+      color: var(--text-primary, #1C1B18);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.16s ease;
+    }
+    .menu-toggle-btn.on-sidebar {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: #E2ECE7;
+    }
+    .menu-toggle-btn.on-sidebar:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+    .menu-toggle-btn:not(.on-sidebar):hover { background: var(--bg-hover, #F1EFE9); }
+    .menu-svg {
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .menu-svg.rotated {
+      transform: rotate(180deg);
     }
     .breadcrumb {
       display: flex;
@@ -152,7 +201,7 @@ import { ThemeService } from '../../core/services/theme.service';
       border-radius: 50%;
       background: #D97706;
     }
-    .notices-menu { min-width: 290px; max-height: 340px; overflow-y: auto; }
+    .notices-menu { width: 310px !important; min-width: 310px !important; max-height: 360px; overflow-y: auto; }
     .notice-empty { padding: 10px; font-size: 12.5px; color: var(--text-muted, #78766E); }
     .notice-item { padding: 8px 10px; border-radius: 8px; background: var(--bg-surface, #FAF9F6); margin-bottom: 6px; }
     .notice-kind { font-size: 11px; font-weight: 700; color: #2E6F52; margin-bottom: 2px; }
@@ -256,7 +305,9 @@ import { ThemeService } from '../../core/services/theme.service';
       position: absolute;
       top: calc(100% + 8px);
       right: 0;
-      min-width: 220px;
+      width: 100%;
+      min-width: 100%;
+      box-sizing: border-box;
       background: var(--bg-card, #FFFFFF);
       border: 1px solid var(--border-color, #E6E3DC);
       border-radius: 12px;
@@ -301,6 +352,8 @@ import { ThemeService } from '../../core/services/theme.service';
 })
 export class TopbarComponent implements OnInit {
   @Input() pageTitle = 'Dashboard';
+  @Input() sidebarOpen = true;
+  @Output() toggleSidebar = new EventEmitter<void>();
   readonly openMenu = signal<'profile' | 'notices' | null>(null);
   readonly notices = signal<{ id: string; kind: string; message: string }[]>([]);
   readonly announcements = signal<{ id: string; title: string; body: string; createdByName: string }[]>([]);
@@ -313,7 +366,8 @@ export class TopbarComponent implements OnInit {
     public tenantService: TenantService,
     public themeService: ThemeService,
     private http: HttpClient,
-    private router: Router
+    private router: Router,
+    private el: ElementRef<HTMLElement>
   ) {}
 
   ngOnInit(): void {
@@ -390,6 +444,13 @@ export class TopbarComponent implements OnInit {
         this.router.navigate(['/', this.tenantService.currentTenantSlug(), 'login']);
       }
     });
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(e: MouseEvent): void {
+    if (this.openMenu() && !this.el.nativeElement.contains(e.target as Node)) {
+      this.openMenu.set(null);
+    }
   }
 
   @HostListener('document:keydown', ['$event'])

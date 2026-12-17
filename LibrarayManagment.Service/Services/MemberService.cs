@@ -220,6 +220,70 @@ public class MemberService(
         return ServiceResult<MemberResponse>.Ok(ToResponse(member));
     }
 
+    public async Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == memberId, ct);
+        if (member is null)
+        {
+            return ServiceResult<bool>.Fail("Member not found.", 404);
+        }
+
+        var hasOpenBorrows = await db.Loans.AnyAsync(l => l.MemberId == memberId && l.Status == LoanStatus.Open, ct);
+        if (hasOpenBorrows)
+        {
+            return ServiceResult<bool>.Fail("Cannot delete profile while there are unreturned borrowed books. Please return all books first.", 409);
+        }
+
+        var hasUnpaidFines = await db.Fines.AnyAsync(
+            f => f.MemberId == memberId && (f.Status == FineStatus.Unpaid || f.Status == FineStatus.PartiallyPaid), ct);
+        if (hasUnpaidFines)
+        {
+            return ServiceResult<bool>.Fail("Cannot delete profile while there are unpaid fines. Please pay or waive all fines first.", 409);
+        }
+
+        // Release any copies currently out on loan or reserved on hold for this member
+        var openLoanCopyIds = await db.Loans
+            .Where(l => l.MemberId == memberId && l.Status == LoanStatus.Open)
+            .Select(l => l.BookCopyId)
+            .ToListAsync(ct);
+
+        var readyHoldCopyIds = await db.Holds
+            .Where(h => h.MemberId == memberId && h.AssignedBookCopyId != null)
+            .Select(h => h.AssignedBookCopyId!.Value)
+            .ToListAsync(ct);
+
+        var copyIdsToFree = openLoanCopyIds.Concat(readyHoldCopyIds).Distinct().ToList();
+        if (copyIdsToFree.Count > 0)
+        {
+            var copies = await db.BookCopies.Where(c => copyIdsToFree.Contains(c.Id)).ToListAsync(ct);
+            foreach (var c in copies)
+            {
+                c.Status = CopyStatus.Available;
+            }
+        }
+
+        db.ProfileOtps.RemoveRange(db.ProfileOtps.Where(x => x.MemberId == memberId));
+        db.Notices.RemoveRange(db.Notices.Where(x => x.MemberId == memberId));
+        db.RenewalRequests.RemoveRange(db.RenewalRequests.Where(x => x.MemberId == memberId));
+        db.Fines.RemoveRange(db.Fines.Where(x => x.MemberId == memberId));
+        db.Holds.RemoveRange(db.Holds.Where(x => x.MemberId == memberId));
+        db.Loans.RemoveRange(db.Loans.Where(x => x.MemberId == memberId));
+        db.Members.Remove(member);
+
+        if (member.UserId is Guid userId)
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is not null)
+            {
+                db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == userId));
+                db.Users.Remove(user);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<bool>.Ok(true);
+    }
+
     public async Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default)
     {
         var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == memberId, ct);

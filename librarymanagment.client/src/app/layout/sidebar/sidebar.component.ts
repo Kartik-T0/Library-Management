@@ -9,7 +9,7 @@ import { AuthService } from '../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, RouterModule],
   template: `
-    <aside class="sidebar">
+    <aside class="sidebar" [class.closed]="!open">
       <div class="brand">
         <div class="brand-icon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#122B22" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -36,7 +36,7 @@ import { AuthService } from '../../core/services/auth.service';
           <svg class="nav-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
           </svg>
-          <span>Book catalog</span>
+          <span>Book catalogue</span>
           <span class="active-dot"></span>
         </a>
         <a *ngIf="authService.hasPermission('members.view')" [routerLink]="['/', tenantSlug, 'members']" routerLinkActive="active" class="nav-item">
@@ -119,12 +119,17 @@ import { AuthService } from '../../core/services/auth.service';
       padding: 20px 14px;
       box-sizing: border-box;
       z-index: 30;
+      transform: translateX(0);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sidebar.closed {
+      transform: translateX(-100%);
     }
     .brand {
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 4px 6px 24px;
+      padding: 0 6px 22px 44px;
     }
     .brand-icon {
       width: 36px;
@@ -192,5 +197,6 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class SidebarComponent {
   @Input() tenantSlug = 'central';
+  @Input() open = true;
   constructor(public tenantService: TenantService, public authService: AuthService) {}
 }

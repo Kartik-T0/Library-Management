@@ -51,6 +51,11 @@ interface LoanRow {
         </div>
       </div>
 
+      <div class="alert error" *ngIf="memberSummary()?.status && memberSummary()!.status !== 'Active'"
+           style="padding:11px 14px;border-radius:10px;background:rgba(220,38,38,0.14);border:1px solid rgba(248,113,113,0.35);color:#FCA5A5;font-size:13.5px;font-weight:600;margin-bottom:16px;">
+        Your membership is currently {{ memberSummary()!.status }}. Borrowing and placing holds are disabled.
+      </div>
+
       <section class="hero" appVelocityTilt [maxTilt]="3.5">
         <div class="hero-copy">
           <div class="hero-eyebrow">✦ THE CIRCULATION DESK</div>
@@ -96,9 +101,9 @@ interface LoanRow {
               </span>
             </div>
             <div class="stat-value">8</div>
-            <div class="stat-sub">Titles in the catalog</div>
+            <div class="stat-sub">Titles in the catalogue</div>
           </div>
-          <div class="stat-card" appVelocityTilt [maxTilt]="4">
+          <div class="stat-card" *ngIf="authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Library members</span>
               <span class="stat-icon purple">
@@ -109,6 +114,18 @@ interface LoanRow {
             </div>
             <div class="stat-value">6</div>
             <div class="stat-sub">Registered readers</div>
+          </div>
+          <div class="stat-card" *ngIf="!authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
+            <div class="stat-top">
+              <span class="stat-label">Active holds</span>
+              <span class="stat-icon purple">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+                </svg>
+              </span>
+            </div>
+            <div class="stat-value">{{ memberSummary()?.activeHoldsCount ?? 0 }}</div>
+            <div class="stat-sub">Books on hold</div>
           </div>
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
@@ -143,9 +160,6 @@ interface LoanRow {
             <h3>Borrowing activity</h3>
             <p>Review and manage borrowed books in one place.</p>
           </div>
-          <div class="header-right">
-            <button class="view-btn" appMagnetic [magneticStrength]="0.18" type="button">View borrowing &rarr;</button>
-          </div>
         </div>
 
         <div class="activity-controls">
@@ -174,10 +188,11 @@ interface LoanRow {
               </svg>
               <input
                 type="text"
-                [(ngModel)]="searchQuery"
+                [ngModel]="searchQuery()"
+                (ngModelChange)="searchQuery.set($event)"
                 (focus)="loanSearchFocused.set(true)"
                 (blur)="loanSearchFocused.set(false)"
-                placeholder="Search borrows..." />
+                placeholder="Search by book or borrower..." />
             </div>
             <button type="button" class="sort-btn" (click)="toggleSort()">⇅ Sort</button>
           </div>
@@ -194,7 +209,7 @@ interface LoanRow {
                 <th>Book title</th>
                 <th>Member</th>
                 <th>Borrowed</th>
-                <th>Due date ↓</th>
+                <th>Due date {{ sortAsc() ? '↑' : '↓' }}</th>
                 <th>Returned</th>
                 <th>Fine</th>
                 <th>Status</th>
@@ -326,8 +341,8 @@ export class OverviewComponent implements OnInit, AfterViewInit {
   readonly pillLeft = signal(0);
   readonly pillWidth = signal(92);
 
-  searchQuery = '';
-  private sortAsc = true;
+  readonly searchQuery = signal('');
+  readonly sortAsc = signal(true);
 
   readonly loans = signal<LoanRow[]>([
     {
@@ -382,11 +397,16 @@ export class OverviewComponent implements OnInit, AfterViewInit {
 
   readonly filteredLoans = computed(() => {
     const tab = this.activeTab();
-    const q = this.searchQuery.trim().toLowerCase();
+    const q = this.searchQuery().trim().toLowerCase();
+    const asc = this.sortAsc();
     return this.loans()
       .filter((l) => tab === 'All' || l.status === tab)
       .filter((l) => !q || l.title.toLowerCase().includes(q) || l.memberName.toLowerCase().includes(q))
-      .sort((a, b) => (this.sortAsc ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title)));
+      .sort((a, b) => {
+        const da = new Date(a.dueDate).getTime();
+        const db = new Date(b.dueDate).getTime();
+        return asc ? da - db : db - da;
+      });
   });
 
   constructor(public authService: AuthService, private http: HttpClient) {}
@@ -395,6 +415,7 @@ export class OverviewComponent implements OnInit, AfterViewInit {
     if (!this.authService.hasPermission('loans.issue')) {
       this.loans.set([]);
       this.http.get<{
+        status: string;
         activeBorrowsCount: number;
         activeHoldsCount: number;
         unpaidFinesCount: number;
@@ -441,6 +462,7 @@ export class OverviewComponent implements OnInit, AfterViewInit {
   }
 
   readonly memberSummary = signal<{
+    status: string;
     activeBorrowsCount: number;
     activeHoldsCount: number;
     unpaidFinesCount: number;
@@ -462,7 +484,7 @@ export class OverviewComponent implements OnInit, AfterViewInit {
   }
 
   toggleSort(): void {
-    this.sortAsc = !this.sortAsc;
+    this.sortAsc.update((v) => !v);
   }
 
   toggleRowMenu(id: number): void {

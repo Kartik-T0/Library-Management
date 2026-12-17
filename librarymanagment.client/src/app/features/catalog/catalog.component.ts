@@ -44,7 +44,7 @@ interface PagedBooks {
       <div class="page-header">
         <div>
           <div class="eyebrow"><span class="dot"></span> Catalog</div>
-          <h1>Book catalog</h1>
+          <h1>Book catalogue</h1>
           <p class="subtitle">Click any book to view its description, copies, and availability.</p>
         </div>
         <button *ngIf="authService.hasPermission('books.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
@@ -56,7 +56,7 @@ interface PagedBooks {
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showAdd()" (ngSubmit)="createBook()" class="card form-card">
-        <h3>Add book to catalog</h3>
+        <h3>Add book to catalogue</h3>
         <div class="isbn-lookup-row">
           <label class="isbn-field">
             <span>ISBN (10 or 13 digits)</span>
@@ -299,7 +299,7 @@ export class CatalogComponent implements OnInit {
       },
       error: (err) => {
         this.loading.set(false);
-        this.error.set(err?.status === 401 ? 'Sign in to view the book catalog.' : 'Could not load catalog.');
+        this.error.set(err?.status === 401 ? 'Sign in to view the book catalogue.' : 'Could not load catalogue.');
       }
     });
   }
@@ -342,7 +342,7 @@ export class CatalogComponent implements OnInit {
     this.info.set(null);
     this.http.post<BookItem>('/api/books', this.newBook).subscribe({
       next: () => {
-        this.info.set('Book added to catalog.');
+        this.info.set('Book added to catalogue.');
         this.showAdd.set(false);
         this.newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Technology' };
         this.loadBooks(1);

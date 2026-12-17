@@ -50,7 +50,15 @@ public class HoldService(
 
         if (!await memberService.IsEligibleToBorrowAsync(member.Id, ct))
         {
-            return ServiceResult<HoldResponse>.Fail("Member is not eligible to place holds (suspended, expired, or deactivated).", 422);
+            var reason = member.Status switch
+            {
+                MemberStatus.Suspended => "Your account is suspended. You cannot place holds.",
+                MemberStatus.Deactivated => "Your account is deactivated. You cannot place holds.",
+                MemberStatus.Expired => "Your membership has expired. You cannot place holds.",
+                _ when member.ExpiresOnUtc <= DateTime.UtcNow => "Your membership has expired. You cannot place holds.",
+                _ => "You have unpaid fines exceeding the limit. You cannot place holds."
+            };
+            return ServiceResult<HoldResponse>.Fail(reason, 422);
         }
 
         // TODO (Module 8): block holds if member has unpaid fines above threshold

@@ -96,5 +96,6 @@ public interface IMemberService
     Task<ServiceResult<MemberResponse>> GetOwnProfileAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> UpdateOwnProfileAsync(Guid userId, UpdateOwnProfileRequest request, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> LinkUserAsync(Guid memberId, Guid userId, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default);
     Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default);
 }

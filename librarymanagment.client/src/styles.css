@@ -9,6 +9,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg-page: #0F1412;
   --bg-surface: #141B18;
   --bg-card: #1A231F;
@@ -30,6 +31,12 @@ html, body {
 
 .card, .stat-card, .activity-card, .book-card, .auth-card, .date-pill, .topbar {
   transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+}
+
+.page {
+  max-width: 100% !important;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 :root[data-theme="dark"] .card,
@@ -211,6 +218,23 @@ html, body {
 
 :root[data-theme="dark"] .toggle-track.checked .toggle-thumb {
   background: #D9F2B4 !important;
+}
+
+.search-box input,
+.search-loans input {
+  border: none !important;
+  background: transparent !important;
+  padding-left: 2px !important;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
 }
 
 @media (prefers-reduced-motion: reduce) {

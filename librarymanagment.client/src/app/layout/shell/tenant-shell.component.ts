@@ -1,6 +1,8 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, RouterModule } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
+import { filter } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { SidebarComponent } from '../sidebar/sidebar.component';
 import { TopbarComponent } from '../topbar/topbar.component';
@@ -13,10 +15,13 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
   template: `
     <app-not-found *ngIf="tenantService.notFound(); else workspace" />
     <ng-template #workspace>
-      <div class="shell">
-        <app-sidebar [tenantSlug]="tenantSlug" />
+      <div class="shell" [class.sidebar-collapsed]="!sidebarOpen()">
+        <app-sidebar [tenantSlug]="tenantSlug" [open]="sidebarOpen()" />
         <div class="main-area">
-          <app-topbar [pageTitle]="pageTitle" />
+          <app-topbar
+            [pageTitle]="pageTitle"
+            [sidebarOpen]="sidebarOpen()"
+            (toggleSidebar)="sidebarOpen.set(!sidebarOpen())" />
           <main class="content">
             <router-outlet />
           </main>
@@ -40,6 +45,10 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
       display: flex;
       flex-direction: column;
       min-width: 0;
+      transition: margin-left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .shell.sidebar-collapsed .main-area {
+      margin-left: 0;
     }
     .content {
       flex: 1;
@@ -49,9 +58,12 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
 export class TenantShellComponent implements OnInit {
   tenantSlug = 'central';
   pageTitle = 'Dashboard';
+  readonly sidebarOpen = signal(true);
 
   constructor(
     private route: ActivatedRoute,
+    private router: Router,
+    private authService: AuthService,
     public tenantService: TenantService
   ) {}
 
@@ -61,5 +73,25 @@ export class TenantShellComponent implements OnInit {
       this.tenantSlug = slug;
       this.tenantService.setTenantSlug(slug);
     });
+
+    this.updateTitle(this.router.url);
+    this.router.events
+      .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
+      .subscribe((e) => this.updateTitle(e.urlAfterRedirects));
+  }
+
+  private updateTitle(url: string): void {
+    const seg = url.split('?')[0].split('/').filter(Boolean)[1] ?? 'overview';
+    const map: Record<string, string> = {
+      overview: 'Dashboard',
+      catalog: 'Book catalogue',
+      members: this.authService.hasPermission('members.manage') ? 'Members' : 'My profile',
+      circulation: 'Borrowing',
+      holds: 'Holds',
+      fines: 'Fines',
+      settings: 'Borrowing policy',
+      help: 'Help center'
+    };
+    this.pageTitle = map[seg] ?? 'Dashboard';
   }
 }
