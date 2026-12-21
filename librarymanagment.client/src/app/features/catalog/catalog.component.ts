@@ -5,6 +5,7 @@ import { HttpClient } from '@angular/common/http';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 import { AuthService } from '../../core/services/auth.service';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 
 interface BookItem {
   id: string;
@@ -38,7 +39,7 @@ interface PagedBooks {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective],
+  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -70,9 +71,11 @@ interface PagedBooks {
           <label><span>Title</span><input [(ngModel)]="newBook.title" name="title" required /></label>
           <label><span>Author</span><input [(ngModel)]="newBook.author" name="author" required /></label>
           <label><span>Category</span>
-            <select [(ngModel)]="newBook.category" name="category">
-              <option *ngFor="let c of categories" [value]="c">{{ c }}</option>
-            </select>
+            <app-pill-select
+              [options]="categoryOptions"
+              [value]="newBook.category"
+              (valueChange)="newBook.category = $event"
+              ariaLabel="Book category" />
           </label>
           <label><span>Publisher</span><input [(ngModel)]="newBook.publisher" name="pub" /></label>
           <label><span>Year</span><input type="number" [(ngModel)]="newBook.publicationYear" name="yr" /></label>
@@ -84,10 +87,11 @@ interface PagedBooks {
         <div class="search-box">
           <input [(ngModel)]="search" (ngModelChange)="loadBooks(1)" placeholder="Search title, author, or ISBN..." />
         </div>
-        <select [(ngModel)]="categoryFilter" (ngModelChange)="loadBooks(1)" class="cat-select">
-          <option value="">All categories</option>
-          <option *ngFor="let c of categories" [value]="c">{{ c }}</option>
-        </select>
+        <app-pill-select
+          [options]="categoryFilterOptions"
+          [value]="categoryFilter"
+          (valueChange)="categoryFilter = $event; loadBooks(1)"
+          ariaLabel="Filter by category" />
         <span class="total">{{ totalCount() }} books</span>
       </div>
 
@@ -235,6 +239,11 @@ interface PagedBooks {
 })
 export class CatalogComponent implements OnInit {
   readonly categories = ['Fiction', 'Non-Fiction', 'Science', 'Technology', 'History', 'Biography', 'Philosophy', 'Arts', 'Children', 'Reference'];
+  readonly categoryOptions: PillSelectOption[] = this.categories.map(c => ({ value: c, label: c }));
+  readonly categoryFilterOptions: PillSelectOption[] = [
+    { value: '', label: 'All categories' },
+    ...this.categories.map(c => ({ value: c, label: c }))
+  ];
   readonly loading = signal(true);
   readonly showAdd = signal(false);
   readonly lookingUp = signal(false);

@@ -65,19 +65,7 @@ public static class UserSeeder
         }
 
         // Link any unlinked Member records to matching AppUser accounts by email in the same tenant
-        var unlinkedMembers = await db.Members.IgnoreQueryFilters()
-            .Where(m => m.UserId == null && m.Email != string.Empty)
-            .ToListAsync();
-        foreach (var um in unlinkedMembers)
-        {
-            var matchedUser = await db.Users.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(u => u.TenantId == um.TenantId && u.NormalizedEmail == um.Email.ToUpperInvariant());
-            if (matchedUser is not null)
-            {
-                um.UserId = matchedUser.Id;
-            }
-        }
-        if (unlinkedMembers.Any(m => m.UserId != null)) await db.SaveChangesAsync();
+        await ProvisionMissingMemberLoginsAsync(db, userManager);
 
         // Normalize all existing member profiles: capitalize names and enforce 10-digit phone numbers
         var allMembers = await db.Members.IgnoreQueryFilters().ToListAsync();
@@ -103,6 +91,54 @@ public static class UserSeeder
                 changed = true;
             }
         }
+        if (changed) await db.SaveChangesAsync();
+    }
+
+    public static async Task ProvisionMissingMemberLoginsAsync(
+        LibraryDbContext db,
+        UserManager<AppUser> userManager)
+    {
+        var unlinkedMembers = await db.Members.IgnoreQueryFilters()
+            .Where(m => m.UserId == null && m.Email != string.Empty)
+            .ToListAsync();
+
+        var changed = false;
+        foreach (var um in unlinkedMembers)
+        {
+            var trimmedEmail = um.Email.Trim();
+            var normalizedEmail = trimmedEmail.ToUpperInvariant();
+            var matchedUser = await db.Users.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.TenantId == um.TenantId && u.NormalizedEmail == normalizedEmail);
+
+            if (matchedUser is null)
+            {
+                matchedUser = new AppUser
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = um.TenantId,
+                    UserName = trimmedEmail,
+                    Email = trimmedEmail,
+                    FirstName = um.FirstName,
+                    LastName = um.LastName,
+                    EmailConfirmed = true,
+                    CreatedAtUtc = DateTime.UtcNow
+                };
+
+                var created = await userManager.CreateAsync(matchedUser, "Password123");
+                if (!created.Succeeded) continue;
+            }
+
+            if (!await userManager.IsInRoleAsync(matchedUser, RoleNames.Member)
+                && !await userManager.IsInRoleAsync(matchedUser, RoleNames.Librarian)
+                && !await userManager.IsInRoleAsync(matchedUser, RoleNames.TenantAdmin))
+            {
+                await userManager.AddToRoleAsync(matchedUser, RoleNames.Member);
+            }
+
+            um.UserId = matchedUser.Id;
+            changed = true;
+        }
+
         if (changed) await db.SaveChangesAsync();
     }
 }

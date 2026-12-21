@@ -39,5 +39,6 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
             .IsUnique();
 
         builder.HasIndex(m => new { m.TenantId, m.Email });
+        builder.HasIndex(m => new { m.TenantId, m.JoinedOnUtc });
     }
 }

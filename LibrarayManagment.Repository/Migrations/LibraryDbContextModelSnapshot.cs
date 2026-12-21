@@ -42,6 +42,9 @@ namespace LibrarayManagment.Repository.Migrations
                     b.Property<DateTime>("CreatedOnUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("ExpiresOnUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -356,6 +359,8 @@ namespace LibrarayManagment.Repository.Migrations
 
                     b.HasIndex("TenantId", "BorrowId");
 
+                    b.HasIndex("TenantId", "ResolvedOnUtc");
+
                     b.HasIndex("TenantId", "MemberId", "Status");
 
                     b.ToTable("fines", (string)null);
@@ -468,6 +473,8 @@ namespace LibrarayManagment.Repository.Migrations
 
                     b.HasIndex("MemberId");
 
+                    b.HasIndex("TenantId", "IssuedOnUtc");
+
                     b.HasIndex("TenantId", "DueOnUtc", "Status");
 
                     b.HasIndex("TenantId", "MemberId", "Status");
@@ -532,6 +539,8 @@ namespace LibrarayManagment.Repository.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Email");
+
+                    b.HasIndex("TenantId", "JoinedOnUtc");
 
                     b.HasIndex("TenantId", "MembershipId")
                         .IsUnique();

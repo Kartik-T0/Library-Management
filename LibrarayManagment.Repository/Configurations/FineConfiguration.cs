@@ -33,6 +33,7 @@ public class FineConfiguration : IEntityTypeConfiguration<Fine>
 
         builder.HasIndex(f => new { f.TenantId, f.MemberId, f.Status });
         builder.HasIndex(f => new { f.TenantId, f.BorrowId });
+        builder.HasIndex(f => new { f.TenantId, f.ResolvedOnUtc });
 
         builder.HasOne(f => f.Member)
             .WithMany()

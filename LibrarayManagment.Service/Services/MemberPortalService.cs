@@ -155,10 +155,12 @@ public partial class MemberPortalService(
 
     public async Task<ServiceResult<IReadOnlyList<AnnouncementDto>>> GetAnnouncementsAsync(CancellationToken ct = default)
     {
+        var nowUtc = DateTime.UtcNow;
         var list = await db.Announcements.AsNoTracking()
+            .Where(a => a.ExpiresOnUtc == null || a.ExpiresOnUtc > nowUtc)
             .OrderByDescending(a => a.CreatedOnUtc)
             .Take(20)
-            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.CreatedByName, a.CreatedOnUtc))
+            .Select(a => new AnnouncementDto(a.Id, a.Title, a.Body, a.CreatedByName, a.CreatedOnUtc, a.ExpiresOnUtc))
             .ToListAsync(ct);
 
         return ServiceResult<IReadOnlyList<AnnouncementDto>>.Ok(list);
@@ -170,6 +172,8 @@ public partial class MemberPortalService(
         if (tenantContext.CurrentTenantId is not Guid tenantId)
             return ServiceResult<AnnouncementDto>.Fail("Tenant context is missing.", 400);
 
+        var now = DateTime.UtcNow;
+        var days = Math.Clamp(request.DurationDays, 1, 7);
         var entity = new Announcement
         {
             Id = Guid.NewGuid(),
@@ -178,14 +182,15 @@ public partial class MemberPortalService(
             Body = request.Body.Trim(),
             CreatedByUserId = userId,
             CreatedByName = string.IsNullOrWhiteSpace(userName) ? "Librarian" : userName,
-            CreatedOnUtc = DateTime.UtcNow
+            CreatedOnUtc = now,
+            ExpiresOnUtc = now.AddDays(days)
         };
 
         db.Announcements.Add(entity);
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<AnnouncementDto>.Ok(
-            new AnnouncementDto(entity.Id, entity.Title, entity.Body, entity.CreatedByName, entity.CreatedOnUtc), 201);
+            new AnnouncementDto(entity.Id, entity.Title, entity.Body, entity.CreatedByName, entity.CreatedOnUtc, entity.ExpiresOnUtc), 201);
     }
 
     public async Task<ServiceResult<string>> RequestProfileOtpAsync(
@@ -303,7 +308,7 @@ public partial class MemberPortalService(
 
     public async Task<ServiceResult<IReadOnlyList<RenewalRequestDto>>> GetPendingRenewalsAsync(CancellationToken ct = default)
     {
-        var items = await db.RenewalRequests.AsNoTracking()
+        var items = (await db.RenewalRequests.AsNoTracking()
             .Where(r => r.Status == "Pending")
             .Join(db.Loans.AsNoTracking().Include(l => l.BookCopy)!.ThenInclude(c => c!.Book).Include(l => l.Member),
                 r => r.LoanId, l => l.Id,
@@ -314,8 +319,9 @@ public partial class MemberPortalService(
                     r.MemberId,
                     l.Member != null ? $"{l.Member.FirstName} {l.Member.LastName}".Trim() : string.Empty,
                     r.Status, r.RequestedOnUtc))
+            .ToListAsync(ct))
             .OrderBy(r => r.RequestedOnUtc)
-            .ToListAsync(ct);
+            .ToList();
 
         return ServiceResult<IReadOnlyList<RenewalRequestDto>>.Ok(items);
     }

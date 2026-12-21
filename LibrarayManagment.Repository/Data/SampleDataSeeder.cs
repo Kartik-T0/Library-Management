@@ -204,5 +204,139 @@ public static class SampleDataSeeder
             }
             await db.SaveChangesAsync();
         }
+
+        await SeedOneYearReportingDataAsync(db, tenants);
+    }
+
+    private static async Task SeedOneYearReportingDataAsync(LibraryDbContext db, IReadOnlyList<Tenant> tenants)
+    {
+        var now = DateTime.UtcNow;
+        var sampleNames = new[]
+        {
+            ("Aarav", "Sharma"), ("Diya", "Patel"), ("Kabir", "Verma"), ("Meera", "Nair"),
+            ("Rohan", "Gupta"), ("Ananya", "Iyer"), ("Vikram", "Rao"), ("Sanya", "Kapoor"),
+            ("Arjun", "Menon"), ("Ishita", "Joshi"), ("Karan", "Malhotra"), ("Neha", "Kulkarni")
+        };
+
+        // Monthly borrow counts (11 months ago -> current month) for varied histogram bars
+        var monthlyBorrowTargets = new[] { 3, 5, 4, 7, 6, 8, 5, 9, 7, 10, 6, 8 };
+
+        foreach (var tenant in tenants)
+        {
+            var alreadySeeded = await db.Members.IgnoreQueryFilters()
+                .AnyAsync(m => m.TenantId == tenant.Id && m.MembershipId == "MEM-0201");
+            if (alreadySeeded) continue;
+
+            var copies = await db.BookCopies.IgnoreQueryFilters()
+                .Where(c => c.TenantId == tenant.Id && c.Status != CopyStatus.Lost)
+                .OrderBy(c => c.Barcode)
+                .ToListAsync();
+            if (copies.Count == 0) continue;
+
+            var newMembers = new List<Member>();
+            for (var i = 0; i < 12; i++)
+            {
+                var monthsAgo = 11 - i;
+                var joinedAt = now.AddMonths(-monthsAgo).AddDays(-((i % 5) + 1));
+                var (first, last) = sampleNames[i];
+                var m = new Member
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    MembershipId = $"MEM-{201 + i:D4}",
+                    FirstName = first,
+                    LastName = last,
+                    Email = $"{first.ToLowerInvariant()}.{last.ToLowerInvariant()}.{201 + i}@{tenant.Subdomain}.org",
+                    Phone = $"9876500{101 + i:D3}",
+                    Status = MemberStatus.Active,
+                    JoinedOnUtc = joinedAt,
+                    ExpiresOnUtc = joinedAt.AddYears(1),
+                    CreatedAtUtc = joinedAt,
+                    UpdatedAtUtc = joinedAt
+                };
+                newMembers.Add(m);
+            }
+            db.Members.AddRange(newMembers);
+
+            var loans = new List<Loan>();
+            var fines = new List<Fine>();
+
+            for (var i = 0; i < 12; i++)
+            {
+                var monthsAgo = 11 - i;
+                var count = monthlyBorrowTargets[i];
+                for (var j = 0; j < count; j++)
+                {
+                    // Bias copy selection toward earlier indices so Top 10 pie chart has clear leaders
+                    var copyIdx = (j * j + i) % copies.Count;
+                    var memberIdx = (i + j) % newMembers.Count;
+                    var issued = now.AddMonths(-monthsAgo).AddDays(-(j % 12) - 1);
+                    var due = issued.AddDays(14);
+                    var returned = issued.AddDays(7 + (j % 10));
+
+                    var loan = new Loan
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = tenant.Id,
+                        BookCopyId = copies[copyIdx].Id,
+                        MemberId = newMembers[memberIdx].Id,
+                        IssuedOnUtc = issued,
+                        DueOnUtc = due,
+                        ReturnedOnUtc = returned,
+                        Status = LoanStatus.Returned,
+                        CreatedAtUtc = issued,
+                        RowVersion = Guid.NewGuid().ToByteArray()
+                    };
+                    loans.Add(loan);
+
+                    if (j % 3 == 0)
+                    {
+                        var amount = 25m * (1 + ((i + j) % 4));
+                        fines.Add(new Fine
+                        {
+                            Id = Guid.NewGuid(),
+                            TenantId = tenant.Id,
+                            MemberId = newMembers[memberIdx].Id,
+                            BorrowId = loan.Id,
+                            Amount = amount,
+                            PaidAmount = amount,
+                            Currency = "INR",
+                            Reason = FineReason.Overdue,
+                            Status = FineStatus.Paid,
+                            Notes = "Sample 1-year report data",
+                            CreatedOnUtc = returned,
+                            ResolvedOnUtc = returned,
+                            RowVersion = Guid.NewGuid().ToByteArray()
+                        });
+                    }
+                }
+            }
+
+            // Add up to 2 currently overdue open loans on available copies
+            var availableCopies = copies.Where(c => c.Status == CopyStatus.Available).Take(2).ToList();
+            for (var k = 0; k < availableCopies.Count; k++)
+            {
+                var copy = availableCopies[k];
+                copy.Status = CopyStatus.OnLoan;
+                var issued = now.AddDays(-(20 + k * 7));
+                var due = now.AddDays(-(6 + k * 7));
+                loans.Add(new Loan
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = tenant.Id,
+                    BookCopyId = copy.Id,
+                    MemberId = newMembers[k].Id,
+                    IssuedOnUtc = issued,
+                    DueOnUtc = due,
+                    Status = LoanStatus.Open,
+                    CreatedAtUtc = issued,
+                    RowVersion = Guid.NewGuid().ToByteArray()
+                });
+            }
+
+            db.Loans.AddRange(loans);
+            db.Fines.AddRange(fines);
+            await db.SaveChangesAsync();
+        }
     }
 }

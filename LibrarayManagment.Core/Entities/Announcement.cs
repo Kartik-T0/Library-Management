@@ -11,4 +11,5 @@ public class Announcement : ITenantOwned
     public Guid CreatedByUserId { get; set; }
     public string CreatedByName { get; set; } = string.Empty;
     public DateTime CreatedOnUtc { get; set; }
+    public DateTime? ExpiresOnUtc { get; set; }
 }

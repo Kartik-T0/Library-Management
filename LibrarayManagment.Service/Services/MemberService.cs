@@ -1,6 +1,7 @@
 using LibrarayManagment.Core.Entities;
 using LibrarayManagment.Core.Enums;
 using LibrarayManagment.Core.Interfaces;
+using LibrarayManagment.Core.Security;
 using LibrarayManagment.Repository.Data;
 using LibrarayManagment.Service.Interfaces;
 using LibrarayManagment.Service.Options;
@@ -262,25 +263,54 @@ public class MemberService(
             }
         }
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
         db.ProfileOtps.RemoveRange(db.ProfileOtps.Where(x => x.MemberId == memberId));
         db.Notices.RemoveRange(db.Notices.Where(x => x.MemberId == memberId));
         db.RenewalRequests.RemoveRange(db.RenewalRequests.Where(x => x.MemberId == memberId));
         db.Fines.RemoveRange(db.Fines.Where(x => x.MemberId == memberId));
         db.Holds.RemoveRange(db.Holds.Where(x => x.MemberId == memberId));
         db.Loans.RemoveRange(db.Loans.Where(x => x.MemberId == memberId));
-        db.Members.Remove(member);
+        await db.SaveChangesAsync(ct);
 
+        db.Members.Remove(member);
+        await db.SaveChangesAsync(ct);
+
+        AppUser? userToDelete = null;
         if (member.UserId is Guid userId)
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
-            if (user is not null)
+            userToDelete = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        }
+        else if (!string.IsNullOrWhiteSpace(member.Email))
+        {
+            var normalizedEmail = member.Email.Trim().ToUpperInvariant();
+            var candidate = await db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
+            if (candidate is not null)
             {
-                db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == userId));
-                db.Users.Remove(user);
+                var hasStaffRole = await (
+                    from ur in db.UserRoles
+                    join r in db.Roles on ur.RoleId equals r.Id
+                    where ur.UserId == candidate.Id
+                          && (r.Name == RoleNames.TenantAdmin || r.Name == RoleNames.Librarian)
+                    select ur.RoleId
+                ).AnyAsync(ct);
+
+                if (!hasStaffRole)
+                {
+                    userToDelete = candidate;
+                }
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        if (userToDelete is not null)
+        {
+            db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == userToDelete.Id));
+            await db.SaveChangesAsync(ct);
+            db.Users.Remove(userToDelete);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await tx.CommitAsync(ct);
         return ServiceResult<bool>.Ok(true);
     }
 
@@ -310,8 +340,23 @@ public class MemberService(
 
     private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)
     {
-        var count = await db.Members.CountAsync(ct);
-        return count + 1;
+        var ids = await db.Members
+            .AsNoTracking()
+            .Select(m => m.MembershipId)
+            .ToListAsync(ct);
+
+        var max = 0;
+        foreach (var id in ids)
+        {
+            if (id.StartsWith("MEM-", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(id.AsSpan(4), out var num)
+                && num > max)
+            {
+                max = num;
+            }
+        }
+
+        return max + 1;
     }
 
     private static bool IsUniqueViolation(DbUpdateException ex) =>

@@ -100,8 +100,8 @@ interface LoanRow {
                 </svg>
               </span>
             </div>
-            <div class="stat-value">8</div>
-            <div class="stat-sub">Titles in the catalogue</div>
+            <div class="stat-value">{{ dashboardCounts()?.totalBooks ?? 0 }}</div>
+            <div class="stat-sub">Titles in the catalogue ({{ dashboardCounts()?.totalCopies ?? 0 }} copies)</div>
           </div>
           <div class="stat-card" *ngIf="authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
@@ -112,7 +112,7 @@ interface LoanRow {
                 </svg>
               </span>
             </div>
-            <div class="stat-value">6</div>
+            <div class="stat-value">{{ dashboardCounts()?.totalMembers ?? 0 }}</div>
             <div class="stat-sub">Registered readers</div>
           </div>
           <div class="stat-card" *ngIf="!authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
@@ -136,7 +136,7 @@ interface LoanRow {
                 </svg>
               </span>
             </div>
-            <div class="stat-value">{{ onLoanCount() }}</div>
+            <div class="stat-value">{{ dashboardCounts()?.copiesOnLoan ?? onLoanCount() }}</div>
             <div class="stat-sub">Books borrowed</div>
           </div>
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
@@ -148,8 +148,8 @@ interface LoanRow {
                 </svg>
               </span>
             </div>
-            <div class="stat-value">{{ overdueCount() }}</div>
-            <div class="stat-sub">Past their due date</div>
+            <div class="stat-value">{{ dashboardCounts()?.overdueBorrows ?? overdueCount() }}</div>
+            <div class="stat-sub">{{ dashboardCounts() ? (dashboardCounts()!.unpaidFinesCount + ' unpaid fine(s) · ₹' + dashboardCounts()!.unpaidFinesTotalAmount) : 'Past their due date' }}</div>
           </div>
         </section>
       </ng-template>
@@ -457,9 +457,37 @@ export class OverviewComponent implements OnInit, AfterViewInit {
         error: () => this.loading.set(false)
       });
     } else {
-      setTimeout(() => this.loading.set(false), 300);
+      if (this.authService.hasPermission('reports.view')) {
+        this.http.get<{
+          totalBooks: number;
+          totalCopies: number;
+          copiesOnLoan: number;
+          overdueBorrows: number;
+          totalMembers: number;
+          unpaidFinesCount: number;
+          unpaidFinesTotalAmount: number;
+        }>('/api/dashboard/counts').subscribe({
+          next: (c) => {
+            this.dashboardCounts.set(c);
+            this.loading.set(false);
+          },
+          error: () => this.loading.set(false)
+        });
+      } else {
+        setTimeout(() => this.loading.set(false), 300);
+      }
     }
   }
+
+  readonly dashboardCounts = signal<{
+    totalBooks: number;
+    totalCopies: number;
+    copiesOnLoan: number;
+    overdueBorrows: number;
+    totalMembers: number;
+    unpaidFinesCount: number;
+    unpaidFinesTotalAmount: number;
+  } | null>(null);
 
   readonly memberSummary = signal<{
     status: string;

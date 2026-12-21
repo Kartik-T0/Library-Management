@@ -18,6 +18,7 @@ public static class Permissions
     public const string HoldsPlace = "holds.place";
     public const string HoldsManage = "holds.manage";
     public const string AnnouncementsManage = "announcements.manage";
+    public const string ReportsView = "reports.view";
 
     public static readonly string[] All =
     [
@@ -34,6 +35,7 @@ public static class Permissions
         AuditView,
         HoldsPlace,
         HoldsManage,
-        AnnouncementsManage
+        AnnouncementsManage,
+        ReportsView
     ];
 }

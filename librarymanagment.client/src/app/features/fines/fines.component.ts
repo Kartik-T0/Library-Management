@@ -95,7 +95,7 @@ interface MemberOption {
                 <th>Paid</th>
                 <th>Balance</th>
                 <th>Status</th>
-                <th *ngIf="authService.hasPermission('fines.manage')">Actions</th>
+                <th class="actions-head" *ngIf="authService.hasPermission('fines.manage')">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -111,11 +111,12 @@ interface MemberOption {
                 <td>₹{{ f.paidAmount | number:'1.2-2' }}</td>
                 <td class="bold">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
                 <td><span class="pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
-                <td class="actions" *ngIf="authService.hasPermission('fines.manage')">
-                  <ng-container *ngIf="f.status === 'Unpaid' || f.status === 'PartiallyPaid'">
+                <td class="actions-cell" *ngIf="authService.hasPermission('fines.manage')">
+                  <div class="actions" *ngIf="f.status === 'Unpaid' || f.status === 'PartiallyPaid'; else noActions">
                     <button type="button" class="mini-btn" (click)="payFine(f)">Pay</button>
                     <button type="button" class="mini-btn warn" (click)="waiveFine(f)">Waive</button>
-                  </ng-container>
+                  </div>
+                  <ng-template #noActions><span class="sub">—</span></ng-template>
                 </td>
               </tr>
             </tbody>
@@ -145,10 +146,12 @@ interface MemberOption {
     input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
     .fines-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .fines-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
-    .fines-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; }
+    .fines-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; vertical-align: middle; }
     .name, .bold { font-weight: 600; }
     .sub { font-size: 12px; color: #78766E; }
-    .actions { display: flex; gap: 6px; }
+    .actions-head { text-align: right !important; }
+    .actions-cell { text-align: right; white-space: nowrap; }
+    .actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
     .mini-btn { border: 1px solid #E2DFD7; background: #FAF9F6; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .mini-btn.warn { color: #B42318; border-color: #F2C6BC; background: #FFF6F4; }
     .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }

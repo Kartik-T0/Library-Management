@@ -26,6 +26,7 @@ public class LoanConfiguration : IEntityTypeConfiguration<Loan>
 
         builder.HasIndex(l => new { l.TenantId, l.MemberId, l.Status });
         builder.HasIndex(l => new { l.TenantId, l.DueOnUtc, l.Status });
+        builder.HasIndex(l => new { l.TenantId, l.IssuedOnUtc });
 
         builder.HasOne(l => l.BookCopy)
             .WithMany()

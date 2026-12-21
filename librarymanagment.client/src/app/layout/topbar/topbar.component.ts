@@ -40,6 +40,33 @@ import { ThemeService } from '../../core/services/theme.service';
             <form *ngIf="authService.hasPermission('announcements.manage')" (ngSubmit)="postAnnouncement()" class="ann-form">
               <input [(ngModel)]="annTitle" name="annTitle" placeholder="Announcement title" required />
               <textarea [(ngModel)]="annBody" name="annBody" rows="2" placeholder="Write announcement for members..." required></textarea>
+              <div class="duration-box">
+                <div class="duration-head">
+                  <span>Reflect for</span>
+                  <span class="duration-badge">{{ annDurationDays }} {{ annDurationDays === 1 ? 'day' : 'days' }}</span>
+                </div>
+                <div class="duration-slider-wrap">
+                  <div class="duration-track">
+                    <div class="duration-fill" [style.width.%]="((annDurationDays - 1) / 6) * 100"></div>
+                  </div>
+                  <div
+                    class="duration-thumb"
+                    [style.left.%]="((annDurationDays - 1) / 6) * 100">
+                  </div>
+                  <input
+                    type="range"
+                    min="1"
+                    max="7"
+                    step="1"
+                    [(ngModel)]="annDurationDays"
+                    name="annDurationDays"
+                    class="duration-range"
+                    aria-label="Announcement duration in days" />
+                </div>
+                <div class="duration-ticks">
+                  <span *ngFor="let d of [1,2,3,4,5,6,7]" [class.active]="annDurationDays === d">{{ d }}d</span>
+                </div>
+              </div>
               <button type="submit" class="ann-btn" [disabled]="postingAnn()">{{ postingAnn() ? 'Posting...' : 'Post announcement' }}</button>
             </form>
             <div class="notice-empty" *ngIf="notices().length === 0 && announcements().length === 0">
@@ -348,6 +375,88 @@ import { ThemeService } from '../../core/services/theme.service';
       background: transparent;
       font-family: inherit;
     }
+    .duration-box {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--bg-surface, #FAF9F6);
+      border: 1px solid var(--border-color, #E2DFD7);
+    }
+    .duration-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted, #6E6C64);
+    }
+    .duration-badge {
+      background: #122B22;
+      color: #D9F2B4;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .duration-slider-wrap {
+      position: relative;
+      height: 20px;
+      display: flex;
+      align-items: center;
+    }
+    .duration-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--border-color, #E2DFD7);
+      overflow: hidden;
+    }
+    .duration-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #2E6F52 0%, #A5C98E 100%);
+      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .duration-thumb {
+      position: absolute;
+      top: 50%;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #122B22;
+      border: 2px solid #D9F2B4;
+      box-shadow: 0 2px 8px rgba(18, 43, 34, 0.35);
+      transform: translate(-50%, -50%);
+      transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease, box-shadow 0.16s ease;
+      pointer-events: none;
+    }
+    .duration-slider-wrap:hover .duration-thumb,
+    .duration-slider-wrap:active .duration-thumb {
+      transform: translate(-50%, -50%) scale(1.18);
+      box-shadow: 0 0 0 5px rgba(165, 201, 142, 0.28);
+    }
+    .duration-range {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      opacity: 0;
+      cursor: grab;
+    }
+    .duration-range:active { cursor: grabbing; }
+    .duration-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-muted, #78766E);
+      padding: 0 2px;
+    }
+    .duration-ticks span { transition: color 0.18s ease, font-weight 0.18s ease; }
+    .duration-ticks span.active { color: #2E6F52; font-weight: 700; }
   `]
 })
 export class TopbarComponent implements OnInit {
@@ -360,6 +469,7 @@ export class TopbarComponent implements OnInit {
   readonly postingAnn = signal(false);
   annTitle = '';
   annBody = '';
+  annDurationDays = 3;
 
   constructor(
     public authService: AuthService,
@@ -389,12 +499,14 @@ export class TopbarComponent implements OnInit {
     this.postingAnn.set(true);
     this.http.post<{ id: string; title: string; body: string; createdByName: string }>('/api/announcements', {
       title: this.annTitle,
-      body: this.annBody
+      body: this.annBody,
+      durationDays: this.annDurationDays
     }).subscribe({
       next: (created) => {
         this.announcements.update((list) => [created, ...list]);
         this.annTitle = '';
         this.annBody = '';
+        this.annDurationDays = 3;
         this.postingAnn.set(false);
       },
       error: () => this.postingAnn.set(false)

@@ -18,7 +18,7 @@ public record MemberSummaryResponse(
 
 public record NoticeDto(Guid Id, string Kind, string Message, DateTime CreatedOnUtc);
 
-public record AnnouncementDto(Guid Id, string Title, string Body, string CreatedByName, DateTime CreatedOnUtc);
+public record AnnouncementDto(Guid Id, string Title, string Body, string CreatedByName, DateTime CreatedOnUtc, DateTime? ExpiresOnUtc = null);
 
 public record RenewalRequestDto(
     Guid Id,
@@ -37,6 +37,9 @@ public class CreateAnnouncementRequest
 
     [Required, MaxLength(1000)]
     public string Body { get; set; } = string.Empty;
+
+    [Range(1, 7)]
+    public int DurationDays { get; set; } = 7;
 }
 
 public class RequestProfileOtpRequest

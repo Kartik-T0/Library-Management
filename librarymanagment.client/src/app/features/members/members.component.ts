@@ -36,57 +36,11 @@ interface PagedMembers {
           <div class="eyebrow"><span class="dot"></span> Directory</div>
           <h1>Library members</h1>
           <p class="subtitle">Manage memberships, statuses, and reader profiles.</p>
-          <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
         </div>
-      </div>
-    </div>
         <button *ngIf="!selfServiceOnly()" type="button" appMagnetic class="add-btn" (click)="showCreate.set(!showCreate())">
           {{ showCreate() ? 'Close' : '+ New member' }}
         </button>
-        <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
       </div>
-    </div>
 
       <div class="alert error" *ngIf="error()">{{ error() }}</div>
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
@@ -99,30 +53,7 @@ interface PagedMembers {
           <label><span>Last name</span><input [(ngModel)]="newMember.lastName" name="ln" required /></label>
           <label><span>Email</span><input type="email" [(ngModel)]="newMember.email" name="em" required /></label>
           <label><span>Phone</span><input [(ngModel)]="newMember.phone" name="ph" /></label>
-          <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
         </div>
-      </div>
-    </div>
         <button type="submit" class="save-btn">Create member</button>
       </form>
 
@@ -136,30 +67,7 @@ interface PagedMembers {
             <div class="detail-item"><span class="detail-label">Last name</span><span class="detail-value">{{ ownProfile()!.lastName }}</span></div>
             <div class="detail-item"><span class="detail-label">Email</span><span class="detail-value">{{ ownProfile()!.email }}</span></div>
             <div class="detail-item"><span class="detail-label">Phone</span><span class="detail-value">{{ ownProfile()!.phone || '—' }}</span></div>
-            <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
           </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
-      </div>
-    </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
             <p class="muted" style="margin:0;">Contact a librarian to update your email, phone, or membership details.</p>
             <button type="button" class="mini-btn warn" (click)="confirmDelete(ownProfile()!, true)">Delete profile</button>
@@ -198,57 +106,11 @@ interface PagedMembers {
               </tr>
             </tbody>
           </table>
-          <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
         </div>
-      </div>
-    </div>
         <ng-template #noProfile>
           <p class="muted">No member profile is linked to your account yet.</p>
         </ng-template>
-        <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
       </div>
-    </div>
 
       <!-- Staff member directory -->
       <div *ngIf="!selfServiceOnly()" class="card">
@@ -258,55 +120,9 @@ interface PagedMembers {
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
             <input [(ngModel)]="search" (ngModelChange)="loadMembers(1)" placeholder="Search by name, email, or ID..." />
-            <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
           </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
-      </div>
-    </div>
           <span class="total">{{ totalCount() }} total</span>
-          <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
         </div>
-      </div>
-    </div>
 
         <table class="members-table" *ngIf="!loading(); else skel">
           <thead>
@@ -357,7 +173,7 @@ interface PagedMembers {
                 <button
                   type="button"
                   class="mini-btn warn"
-                  (click)="confirmDelete(m, true)">
+                  (click)="confirmDelete(m, false)">
                   Delete
                 </button>
               </td>
@@ -368,30 +184,7 @@ interface PagedMembers {
         <ng-template #skel>
           <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
         </ng-template>
-        <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
       </div>
-    </div>
 
       <!-- Member history modal (for Librarians/Admins) -->
       <div class="modal-backdrop" *ngIf="historyMember() as hm" (click)="historyMember.set(null)">
@@ -401,55 +194,9 @@ interface PagedMembers {
               <div class="eyebrow"><span class="dot"></span> Member History</div>
               <h2>{{ hm.firstName }} {{ hm.lastName }}</h2>
               <p class="sub mono">{{ hm.membershipId }} · {{ hm.email }} · {{ hm.phone || 'No phone' }}</p>
-              <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
             </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
-      </div>
-    </div>
             <button type="button" class="close-btn" (click)="historyMember.set(null)">✕</button>
-            <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
           </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
-      </div>
-    </div>
 
           <div *ngIf="historyLoading()" class="sk-row"></div>
 
@@ -499,54 +246,8 @@ interface PagedMembers {
               </tbody>
             </table>
           </ng-container>
-          <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
         </div>
       </div>
-    </div>
-        <!-- Delete confirmation modal -->
-      <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
-        <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
-          <div class="modal-header">
-            <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
-            </div>
-            <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
-          </div>
-          <ul class="delete-points">
-            <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
-            <li>This action cannot be undone.</li>
-          </ul>
-          <div class="delete-actions">
-            <app-hold-button
-              class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
-              (confirmedAction)="executeDelete()" />
-          </div>
-        </div>
-      </div>
-    </div>
       <!-- Delete confirmation modal -->
       <div class="modal-backdrop" *ngIf="deleteTarget() as dt" (click)="deleteTarget.set(null)">
         <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
@@ -732,6 +433,8 @@ export class MembersComponent implements OnInit {
   executeDelete(): void {
     const target = this.deleteTarget();
     if (!target) return;
+    this.error.set(null);
+    this.info.set(null);
     this.deleting.set(true);
     const url = target.isSelf ? '/api/me/member-profile' : `/api/members/${target.member.id}`;
     this.http.delete(url).subscribe({
@@ -748,6 +451,12 @@ export class MembersComponent implements OnInit {
       error: (err) => {
         this.deleting.set(false);
         this.deleteTarget.set(null);
+        if (err?.status === 404 && !target.isSelf) {
+          this.members.update((list) => list.filter((m) => m.id !== target.member.id));
+          this.info.set('Member profile was already deleted and has been removed from the list.');
+          this.loadMembers(1);
+          return;
+        }
         this.error.set(err?.error?.detail || 'Could not delete profile.');
       }
     });

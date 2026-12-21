@@ -39,12 +39,37 @@ public class AuthService(
             return AuthResult<AuthTokensResponse>.Fail("Tenant context is missing.", 400);
         }
 
+        var trimmedEmail = request.Email.Trim();
+        var normalizedEmail = trimmedEmail.ToUpperInvariant();
+        var existingUser = await db.Users.FirstOrDefaultAsync(
+            u => u.NormalizedEmail == normalizedEmail || u.NormalizedUserName == normalizedEmail, ct);
+        if (existingUser is not null)
+        {
+            var hasMember = await db.Members.AnyAsync(
+                m => m.UserId == existingUser.Id || m.Email.ToLower() == trimmedEmail.ToLower(), ct);
+            var hasStaffRole = await (
+                from ur in db.UserRoles
+                join r in db.Roles on ur.RoleId equals r.Id
+                where ur.UserId == existingUser.Id
+                      && (r.Name == RoleNames.TenantAdmin || r.Name == RoleNames.Librarian)
+                select ur.RoleId
+            ).AnyAsync(ct);
+
+            if (!hasMember && !hasStaffRole)
+            {
+                db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == existingUser.Id));
+                await db.SaveChangesAsync(ct);
+                db.Users.Remove(existingUser);
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
         var user = new AppUser
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
-            UserName = request.Email.Trim(),
-            Email = request.Email.Trim(),
+            UserName = trimmedEmail,
+            Email = trimmedEmail,
             FirstName = CapitalizeName(request.FirstName),
             LastName = CapitalizeName(request.LastName),
             CreatedAtUtc = DateTime.UtcNow
@@ -54,6 +79,7 @@ public class AuthService(
         if (!result.Succeeded)
         {
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
+
             return AuthResult<AuthTokensResponse>.Fail(errors, 400);
         }
 
@@ -62,7 +88,7 @@ public class AuthService(
         var existingMember = await db.Members.FirstOrDefaultAsync(m => m.Email == user.Email, ct);
         if (existingMember is null)
         {
-            var nextSeq = await db.Members.CountAsync(ct) + 1;
+            var nextSeq = await GetNextSequenceNumberAsync(ct);
             var now = DateTime.UtcNow;
             db.Members.Add(new Member
             {
@@ -89,6 +115,7 @@ public class AuthService(
         }
 
         var tokens = await IssueTokensAsync(user, ct);
+
         return AuthResult<AuthTokensResponse>.Ok(tokens);
     }
 
@@ -260,6 +287,27 @@ public class AuthService(
         var bytes = RandomNumberGenerator.GetBytes(64);
         var raw = Convert.ToBase64String(bytes);
         return (raw, HashToken(raw), DateTime.UtcNow.AddDays(_jwt.RefreshTokenDays));
+    }
+
+    private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)
+    {
+        var ids = await db.Members
+            .AsNoTracking()
+            .Select(m => m.MembershipId)
+            .ToListAsync(ct);
+
+        var max = 0;
+        foreach (var id in ids)
+        {
+            if (id.StartsWith("MEM-", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(id.AsSpan(4), out var num)
+                && num > max)
+            {
+                max = num;
+            }
+        }
+
+        return max + 1;
     }
 
     private static string HashToken(string rawToken)

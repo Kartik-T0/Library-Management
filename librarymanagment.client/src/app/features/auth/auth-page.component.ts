@@ -14,6 +14,18 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
   imports: [CommonModule, FormsModule, MagneticDirective],
   template: `
     <div class="auth-wrap">
+      <video
+        class="auth-bg-video"
+        autoplay
+        muted
+        loop
+        playsinline
+        preload="auto"
+        poster="/auth-bg-poster.jpg"
+        aria-hidden="true">
+        <source src="/auth-bg.webm" type="video/webm" />
+      </video>
+      <div class="auth-bg-overlay" aria-hidden="true"></div>
       <div class="auth-card">
         <div class="brand-row">
           <div class="brand-badge">folio.</div>
@@ -86,22 +98,44 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
   `,
   styles: [`
     .auth-wrap {
+      position: relative;
+      overflow: hidden;
       min-height: 100vh;
-      background: var(--bg-page, #F8F7F4);
+      background: #0F1412;
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 28px;
       box-sizing: border-box;
     }
+    .auth-bg-video {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+      pointer-events: none;
+    }
+    .auth-bg-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: radial-gradient(circle at center, rgba(15, 20, 18, 0.18) 0%, rgba(15, 20, 18, 0.48) 100%);
+    }
     .auth-card {
+      position: relative;
+      z-index: 2;
       width: 100%;
       max-width: 420px;
-      background: #FFFFFF;
-      border: 1px solid #ECEAE4;
+      background: rgba(15, 24, 20, 0.78);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border: 1px solid rgba(217, 179, 118, 0.22);
       border-radius: 18px;
       padding: 28px 30px;
-      box-shadow: 0 14px 36px rgba(18, 43, 34, 0.08);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 244, 222, 0.08);
     }
     .brand-row {
       display: flex;
@@ -110,8 +144,9 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       margin-bottom: 18px;
     }
     .brand-badge {
-      background: #122B22;
-      color: #D9F2B4;
+      background: rgba(24, 48, 38, 0.95);
+      color: #E5C484;
+      border: 1px solid rgba(229, 196, 132, 0.28);
       font-weight: 700;
       font-size: 14px;
       padding: 4px 10px;
@@ -120,15 +155,17 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
     .tenant-pill {
       font-size: 12px;
       font-weight: 600;
-      color: #2E6F52;
-      background: #E9F5E3;
+      color: #A7D7BA;
+      background: rgba(46, 111, 82, 0.24);
+      border: 1px solid rgba(114, 181, 146, 0.26);
       padding: 4px 10px;
       border-radius: 999px;
     }
     .mode-tabs {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      background: #F4F2ED;
+      background: rgba(8, 14, 11, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.06);
       padding: 4px;
       border-radius: 10px;
       margin-bottom: 18px;
@@ -140,38 +177,57 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       border-radius: 8px;
       font-size: 13px;
       font-weight: 600;
-      color: #5C5A52;
+      color: #8EA398;
       cursor: pointer;
+      transition: background-color 0.2s, color 0.2s;
     }
     .mode-tabs button.active {
-      background: #FFFFFF;
-      color: #161614;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      background: rgba(31, 53, 43, 0.95);
+      color: #F4EFE4;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
     }
-    h1 { margin: 0 0 4px; font-size: 22px; color: #161614; }
-    .sub { margin: 0 0 18px; font-size: 13px; color: #6E6C64; }
+    h1 { margin: 0 0 4px; font-size: 22px; color: #F5F0E6; }
+    .sub { margin: 0 0 18px; font-size: 13px; color: #9EB0A6; }
     .form { display: flex; flex-direction: column; gap: 14px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #C9D5CE; }
     input {
-      border: 1px solid #E2DFD7;
+      background: rgba(8, 14, 11, 0.65);
+      color: #F5F0E6;
+      border: 1px solid rgba(159, 178, 167, 0.22);
       border-radius: 10px;
       padding: 9px 12px;
       font-size: 13.5px;
       outline: none;
-      transition: border-color 0.2s;
+      transition: border-color 0.2s, box-shadow 0.2s;
     }
-    input:focus { border-color: #122B22; }
+    input::placeholder { color: #6B7F74; }
+    input:focus {
+      border-color: #D9B376;
+      box-shadow: 0 0 0 3px rgba(217, 179, 118, 0.14);
+    }
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus {
+      -webkit-text-fill-color: #F5F0E6;
+      -webkit-box-shadow: 0 0 0 1000px #0B1310 inset;
+      transition: background-color 5000s ease-in-out 0s;
+    }
     .submit-btn {
       margin-top: 4px;
-      background: #122B22;
-      color: #D9F2B4;
-      border: none;
+      background: linear-gradient(135deg, #255A42 0%, #173C2B 100%);
+      color: #F5E6C8;
+      border: 1px solid rgba(217, 179, 118, 0.34);
       border-radius: 10px;
       padding: 11px;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+      transition: filter 0.2s, border-color 0.2s;
+    }
+    .submit-btn:hover:not(:disabled) {
+      filter: brightness(1.1);
+      border-color: rgba(217, 179, 118, 0.55);
     }
     .submit-btn:disabled { opacity: 0.65; cursor: not-allowed; }
     .alert {
@@ -180,8 +236,16 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       font-size: 12.5px;
       margin-bottom: 14px;
     }
-    .alert.error { background: #FCECE8; color: #B42318; }
-    .alert.success { background: #E8F5EC; color: #1E6F43; }
+    .alert.error {
+      background: rgba(180, 35, 24, 0.22);
+      border: 1px solid rgba(248, 113, 113, 0.32);
+      color: #FCA5A5;
+    }
+    .alert.success {
+      background: rgba(30, 111, 67, 0.24);
+      border: 1px solid rgba(110, 231, 183, 0.3);
+      color: #A7F3D0;
+    }
     .links {
       margin-top: 14px;
       display: flex;
@@ -191,12 +255,13 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
     .link-btn {
       border: none;
       background: transparent;
-      color: #2E6F52;
+      color: #D9B376;
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       padding: 0;
     }
+    .link-btn:hover { color: #ECD09E; }
   `]
 })
 export class AuthPageComponent {
