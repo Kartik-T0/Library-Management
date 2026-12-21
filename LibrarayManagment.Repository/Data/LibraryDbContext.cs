@@ -26,6 +26,7 @@ public class LibraryDbContext(
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<RenewalRequest> RenewalRequests => Set<RenewalRequest>();
     public DbSet<ProfileOtp> ProfileOtps => Set<ProfileOtp>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,20 +66,35 @@ public class LibraryDbContext(
                 modelBuilder.Entity(entityType.ClrType).HasQueryFilter(lambda);
             }
         }
+
+        modelBuilder.Entity<AuditEntry>().HasQueryFilter(a => (Guid?)a.TenantId == CurrentTenantId);
     }
 
     public Guid? CurrentTenantId => _tenantContext?.CurrentTenantId;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        EnforceAuditImmutability();
         EnforceTenantOwnership();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        EnforceAuditImmutability();
         EnforceTenantOwnership();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnforceAuditImmutability()
+    {
+        foreach (var entry in ChangeTracker.Entries<AuditEntry>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new InvalidOperationException("Audit log entries are append-only and cannot be modified or deleted.");
+            }
+        }
     }
 
     private void EnforceTenantOwnership()

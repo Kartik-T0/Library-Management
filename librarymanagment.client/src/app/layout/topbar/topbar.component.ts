@@ -141,7 +141,9 @@ import { ThemeService } from '../../core/services/theme.service';
       left: 224px;
       right: 0;
       height: 64px;
-      background: var(--bg-surface, #FAF9F6);
+      background: color-mix(in srgb, var(--bg-surface, #FAF9F6) 86%, transparent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border-color, #ECEAE4);
       display: flex;
       align-items: center;
@@ -235,7 +237,7 @@ import { ThemeService } from '../../core/services/theme.service';
     .notice-msg { font-size: 12.5px; color: var(--text-primary, #1C1B18); }
     .ann-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 10px; border-bottom: 1px solid var(--border-color, #ECEAE4); margin-bottom: 8px; }
     .ann-form input, .ann-form textarea { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; font-family: inherit; outline: none; }
-    .ann-btn { background: #122B22; color: #D9F2B4; border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .ann-btn { background: linear-gradient(135deg, #255A42 0%, #173C2B 100%); color: #F5E6C8; border: 1px solid rgba(217, 179, 118, 0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .ann-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .theme-switch {
       border: none;

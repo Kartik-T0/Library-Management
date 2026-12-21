@@ -78,8 +78,15 @@ import { AuthService } from '../../core/services/auth.service';
         </a>
       </div>
 
-      <div class="nav-section" *ngIf="authService.hasPermission('tenant.manage') || !authService.isAuthenticated()">
+      <div class="nav-section" *ngIf="authService.hasPermission('tenant.manage') || authService.hasPermission('audit.view') || !authService.isAuthenticated()">
         <div class="nav-label">{{ authService.isAuthenticated() ? 'ADMIN' : 'ACCOUNT' }}</div>
+        <a *ngIf="authService.hasPermission('audit.view')" [routerLink]="['/', tenantSlug, 'audit']" routerLinkActive="active" class="nav-item">
+          <svg class="nav-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>
+          </svg>
+          <span>Audit log</span>
+          <span class="active-dot"></span>
+        </a>
         <a *ngIf="authService.hasPermission('tenant.manage')" [routerLink]="['/', tenantSlug, 'settings']" routerLinkActive="active" class="nav-item">
           <svg class="nav-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
@@ -119,8 +126,9 @@ import { AuthService } from '../../core/services/auth.service';
       width: 224px;
       height: 100vh;
       overflow-y: auto;
-      background: #122B22;
-      color: #E2ECE7;
+      background: linear-gradient(180deg, #10241D 0%, #0B1813 100%);
+      border-right: 1px solid rgba(217, 179, 118, 0.14);
+      color: #E6ECE8;
       display: flex;
       flex-direction: column;
       padding: 20px 14px;
@@ -142,7 +150,8 @@ import { AuthService } from '../../core/services/auth.service';
       width: 36px;
       height: 36px;
       border-radius: 10px;
-      background: #D9F2B4;
+      background: linear-gradient(135deg, #E5C484 0%, #C59B57 100%);
+      box-shadow: 0 2px 10px rgba(217, 179, 118, 0.22);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -165,7 +174,12 @@ import { AuthService } from '../../core/services/auth.service';
       transition: background 0.18s ease, color 0.18s ease;
     }
     .nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #FFFFFF; }
-    .nav-item.active { background: #D9F2B4; color: #122B22; font-weight: 600; }
+    .nav-item.active {
+      background: rgba(217, 179, 118, 0.16);
+      color: #F3DEC0;
+      border: 1px solid rgba(217, 179, 118, 0.28);
+      font-weight: 600;
+    }
     .nav-svg { flex-shrink: 0; }
     .active-dot {
       margin-left: auto;
@@ -179,8 +193,8 @@ import { AuthService } from '../../core/services/auth.service';
     .nav-item.active .active-dot { transform: scale(1); }
     .workspace-card {
       margin-top: auto;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(217, 179, 118, 0.18);
       border-radius: 12px;
       padding: 10px 12px;
       display: flex;

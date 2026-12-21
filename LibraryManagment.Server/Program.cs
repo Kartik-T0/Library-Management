@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using LibrarayManagment.Core.Entities;
 using LibrarayManagment.Core.Interfaces;
 using LibrarayManagment.Core.Security;
+using LibrarayManagment.Repository.Auditing;
 using LibrarayManagment.Repository.Data;
 using LibrarayManagment.Repository.Storage;
 using LibrarayManagment.Repository.Tenancy;
@@ -11,6 +12,7 @@ using LibrarayManagment.Service.Options;
 using LibrarayManagment.Service.Services;
 using LibraryManagment.Server.BackgroundJobs;
 using LibraryManagment.Server.Middleware;
+using LibraryManagment.Server.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -33,11 +35,15 @@ if (string.IsNullOrEmpty(csBuilder.Password))
     csBuilder.Password = builder.Configuration["Database:Password"];
 }
 
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<TenantContext>();
 builder.Services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+builder.Services.AddScoped<ICurrentUserContext, HttpCurrentUserContext>();
+builder.Services.AddScoped<AuditSaveChangesInterceptor>();
 
-builder.Services.AddDbContext<LibraryDbContext>(options =>
-    options.UseNpgsql(csBuilder.ConnectionString));
+builder.Services.AddDbContext<LibraryDbContext>((sp, options) =>
+    options.UseNpgsql(csBuilder.ConnectionString)
+        .AddInterceptors(sp.GetRequiredService<AuditSaveChangesInterceptor>()));
 
 builder.Services.Configure<JwtOptions>(builder.Configuration.GetSection(JwtOptions.SectionName));
 builder.Services.Configure<LoanPolicyOptions>(builder.Configuration.GetSection(LoanPolicyOptions.SectionName));
@@ -104,6 +110,7 @@ builder.Services.AddScoped<IFineService, FineService>();
 builder.Services.AddScoped<IMemberPortalService, MemberPortalService>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IReportService, ReportService>();
+builder.Services.AddScoped<IAuditQueryService, AuditQueryService>();
 builder.Services.AddHostedService<HoldExpiryBackgroundService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpClient();

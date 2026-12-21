@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,11 +15,16 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
   template: `
     <div class="auth-wrap">
       <video
+        #bgVideo
         class="auth-bg-video"
         autoplay
         muted
         loop
         playsinline
+        [muted]="true"
+        [autoplay]="true"
+        [loop]="true"
+        (canplay)="ensureVideoPlays()"
         preload="auto"
         poster="/auth-bg-poster.jpg"
         aria-hidden="true">
@@ -264,7 +269,9 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
     .link-btn:hover { color: #ECD09E; }
   `]
 })
-export class AuthPageComponent {
+export class AuthPageComponent implements AfterViewInit {
+  @ViewChild('bgVideo') bgVideo?: ElementRef<HTMLVideoElement>;
+
   readonly mode = signal<AuthMode>('login');
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
@@ -288,6 +295,20 @@ export class AuthPageComponent {
       this.tenantSlug = slug;
       this.tenantService.setTenantSlug(slug);
     });
+  }
+
+  ngAfterViewInit(): void {
+    this.ensureVideoPlays();
+  }
+
+  ensureVideoPlays(): void {
+    const video = this.bgVideo?.nativeElement;
+    if (!video) return;
+    video.muted = true;
+    video.defaultMuted = true;
+    if (video.paused) {
+      void video.play().catch(() => {});
+    }
   }
 
   switchMode(next: AuthMode): void {

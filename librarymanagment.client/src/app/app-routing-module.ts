@@ -10,6 +10,7 @@ import { HoldsComponent } from './features/holds/holds.component';
 import { FinesComponent } from './features/fines/fines.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { ReportsComponent } from './features/reports/reports.component';
+import { AuditComponent } from './features/audit/audit.component';
 import { PlaceholderPageComponent } from './features/placeholder/placeholder-page.component';
 import { permissionGuard } from './core/guards/permission.guard';
 
@@ -29,6 +30,7 @@ const routes: Routes = [
       { path: 'holds', component: HoldsComponent, canActivate: [permissionGuard], data: { permission: 'holds.place' } },
       { path: 'fines', component: FinesComponent, canActivate: [permissionGuard], data: { permission: 'fines.view' } },
       { path: 'reports', component: ReportsComponent, canActivate: [permissionGuard], data: { permission: 'reports.view' } },
+      { path: 'audit', component: AuditComponent, canActivate: [permissionGuard], data: { permission: 'audit.view' } },
       { path: 'settings', component: SettingsComponent, canActivate: [permissionGuard], data: { permission: 'tenant.manage' } },
       { path: 'help', component: PlaceholderPageComponent, data: { title: 'Help center' } }
     ]

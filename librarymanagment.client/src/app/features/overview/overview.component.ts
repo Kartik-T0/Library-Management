@@ -1,40 +1,24 @@
-import { AfterViewInit, Component, ElementRef, OnInit, QueryList, ViewChildren, computed, signal } from '@angular/core';
+import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
+import { TenantService } from '../../core/services/tenant.service';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
-import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
-import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
-type LoanStatus = 'Borrowed' | 'Overdue' | 'Returned';
-
-interface LoanRow {
-  id: number;
+interface DecorBook {
   title: string;
-  author: string;
-  coverBg: string;
-  memberInitials: string;
-  memberBg: string;
-  memberName: string;
-  borrowedDate: string;
-  dueDate: string;
-  returnedDate: string | null;
-  overdueDays: number;
-  fineAmount: number;
-  status: LoanStatus;
+  genre: string;
+  color: string;
+  accent: string;
+  height: number;
+  tilt?: number;
 }
 
 @Component({
   selector: 'app-overview',
   standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    VelocityTiltDirective,
-    HoldButtonComponent,
-    MagneticDirective
-  ],
+  imports: [CommonModule, RouterModule, VelocityTiltDirective],
   template: `
     <div class="page">
       <div class="page-header">
@@ -103,6 +87,7 @@ interface LoanRow {
             <div class="stat-value">{{ dashboardCounts()?.totalBooks ?? 0 }}</div>
             <div class="stat-sub">Titles in the catalogue ({{ dashboardCounts()?.totalCopies ?? 0 }} copies)</div>
           </div>
+
           <div class="stat-card" *ngIf="authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Library members</span>
@@ -115,6 +100,7 @@ interface LoanRow {
             <div class="stat-value">{{ dashboardCounts()?.totalMembers ?? 0 }}</div>
             <div class="stat-sub">Registered readers</div>
           </div>
+
           <div class="stat-card" *ngIf="!authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Active holds</span>
@@ -127,6 +113,7 @@ interface LoanRow {
             <div class="stat-value">{{ memberSummary()?.activeHoldsCount ?? 0 }}</div>
             <div class="stat-sub">Books on hold</div>
           </div>
+
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
               <span class="stat-label">Active borrows</span>
@@ -136,348 +123,136 @@ interface LoanRow {
                 </svg>
               </span>
             </div>
-            <div class="stat-value">{{ dashboardCounts()?.copiesOnLoan ?? onLoanCount() }}</div>
-            <div class="stat-sub">Books borrowed</div>
+            <div class="stat-value">{{ dashboardCounts()?.copiesOnLoan ?? memberSummary()?.activeBorrowsCount ?? 0 }}</div>
+            <div class="stat-sub">Books currently out</div>
           </div>
+
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Overdue books</span>
+              <span class="stat-label">Overdue &amp; fines</span>
               <span class="stat-icon amber">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
                 </svg>
               </span>
             </div>
-            <div class="stat-value">{{ dashboardCounts()?.overdueBorrows ?? overdueCount() }}</div>
+            <div class="stat-value">{{ dashboardCounts()?.overdueBorrows ?? memberSummary()?.unpaidFinesCount ?? 0 }}</div>
             <div class="stat-sub">{{ dashboardCounts() ? (dashboardCounts()!.unpaidFinesCount + ' unpaid fine(s) · ₹' + dashboardCounts()!.unpaidFinesTotalAmount) : 'Past their due date' }}</div>
           </div>
         </section>
       </ng-template>
 
-      <section class="activity-card">
-        <div class="activity-header">
-          <div>
-            <h3>Borrowing activity</h3>
-            <p>Review and manage borrowed books in one place.</p>
-          </div>
-        </div>
-
-        <div class="activity-controls">
-          <div class="tabs">
-            <span
-              class="gliding-pill"
-              [style.width.px]="pillWidth()"
-              [style.transform]="'translateX(' + pillLeft() + 'px)'">
-            </span>
-            <button
-              #tabBtn
-              *ngFor="let t of tabs"
-              type="button"
-              class="tab"
-              [class.active]="activeTab() === t.key"
-              (click)="selectTab(t.key)">
-              {{ t.label }}
-              <span [class]="t.key === 'All' ? 'badge' : 'count'">{{ countFor(t.key) }}</span>
-            </button>
+      <section class="decor-grid">
+        <div class="decor-card nook-card" appVelocityTilt [maxTilt]="2.5">
+          <div class="nook-head">
+            <span class="nook-tag">✦ THE READING NOOK</span>
+            <button type="button" class="quote-btn" (click)="nextQuote()">↻ New quote</button>
           </div>
 
-          <div class="table-actions">
-            <div class="search-loans" [class.expanded]="loanSearchFocused()">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:#78766E;flex-shrink:0;" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+          <div class="nook-body">
+            <div class="nook-quote">
+              <p class="quote-text">“{{ quotes[quoteIdx()].text }}”</p>
+              <span class="quote-author">— {{ quotes[quoteIdx()].author }}</span>
+            </div>
+
+            <div class="nook-art" aria-hidden="true">
+              <svg width="260" height="175" viewBox="0 0 260 175" fill="none">
+                <defs>
+                  <radialGradient id="lampGlow" cx="50%" cy="20%" r="75%">
+                    <stop offset="0%" stop-color="#E5C484" stop-opacity="0.45"/>
+                    <stop offset="100%" stop-color="#E5C484" stop-opacity="0"/>
+                  </radialGradient>
+                </defs>
+                <polygon points="155,58 232,155 82,155" fill="url(#lampGlow)"/>
+                <rect x="18" y="152" width="224" height="8" rx="4" fill="#3B2B1E"/>
+                <rect x="182" y="142" width="38" height="10" rx="3" fill="#B88B4A"/>
+                <path d="M201 142 V72 Q201 52 180 52 H164" stroke="#D9B376" stroke-width="5" stroke-linecap="round"/>
+                <path d="M138 56 C142 38, 174 38, 178 56 Z" fill="#1E543D" stroke="#D9B376" stroke-width="1.5"/>
+                <ellipse cx="158" cy="57" rx="14" ry="3.5" fill="#F5E6C8"/>
+                <path d="M44 138 Q78 126 112 138 L112 152 Q78 142 44 152 Z" fill="#F4EFE4"/>
+                <path d="M112 138 Q146 126 180 138 L180 152 Q146 142 112 152 Z" fill="#EAE2D0"/>
+                <path d="M44 138 Q78 126 112 138" stroke="#C59B57" stroke-width="1.6"/>
+                <path d="M112 138 Q146 126 180 138" stroke="#C59B57" stroke-width="1.6"/>
+                <rect x="26" y="128" width="22" height="24" rx="4" fill="#2E6F52"/>
+                <path d="M48 134 C55 134, 55 146, 48 146" stroke="#2E6F52" stroke-width="3" fill="none"/>
+                <path d="M33 120 Q30 112 35 105" stroke="#D9B376" stroke-width="1.5" stroke-linecap="round" opacity="0.65"/>
+                <path d="M41 118 Q44 110 39 102" stroke="#D9B376" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>
+                <circle class="mote m1" cx="122" cy="84" r="2.2" fill="#E5C484"/>
+                <circle class="mote m2" cx="176" cy="96" r="1.8" fill="#E5C484"/>
+                <circle class="mote m3" cx="145" cy="112" r="2" fill="#F5E6C8"/>
+                <circle class="mote m4" cx="95" cy="64" r="1.6" fill="#A5C98E"/>
               </svg>
-              <input
-                type="text"
-                [ngModel]="searchQuery()"
-                (ngModelChange)="searchQuery.set($event)"
-                (focus)="loanSearchFocused.set(true)"
-                (blur)="loanSearchFocused.set(false)"
-                placeholder="Search by book or borrower..." />
             </div>
-            <button type="button" class="sort-btn" (click)="toggleSort()">⇅ Sort</button>
           </div>
         </div>
 
-        <div *ngIf="loading(); else tableLoaded" class="skeleton-table">
-          <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
-        </div>
-
-        <ng-template #tableLoaded>
-          <table class="loans-table handoff-in">
-            <thead>
-              <tr>
-                <th>Book title</th>
-                <th>Member</th>
-                <th>Borrowed</th>
-                <th>Due date {{ sortAsc() ? '↑' : '↓' }}</th>
-                <th>Returned</th>
-                <th>Fine</th>
-                <th>Status</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr *ngFor="let loan of filteredLoans()" style="cursor:pointer" (click)="selectedLoan.set(loan)">
-                <td>
-                  <div class="book-cell">
-                    <div class="book-cover" [style.background]="loan.coverBg">✦</div>
-                    <div>
-                      <div class="book-title">{{ loan.title }}</div>
-                      <div class="book-author">{{ loan.author }}</div>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <div class="member-cell">
-                    <span class="member-avatar" [style.background]="loan.memberBg">{{ loan.memberInitials }}</span>
-                    <span>{{ loan.memberName }}</span>
-                  </div>
-                </td>
-                <td class="due-date">{{ loan.borrowedDate }}</td>
-                <td class="due-date">{{ loan.dueDate }}</td>
-                <td class="due-date">{{ loan.returnedDate || '—' }}</td>
-                <td class="due-date">
-                  <span *ngIf="loan.fineAmount > 0; else noOverviewFine" style="color:#B42318;font-weight:600">
-                    ₹{{ loan.fineAmount | number:'1.2-2' }} ({{ loan.overdueDays }}d)
-                  </span>
-                  <ng-template #noOverviewFine>—</ng-template>
-                </td>
-                <td>
-                  <span class="status-pill" [ngClass]="loan.status.toLowerCase().replace(' ', '-')">
-                    • {{ loan.status }}
-                  </span>
-                </td>
-                <td class="more-cell" (click)="$event.stopPropagation()">
-                  <div class="row-menu-anchor">
-                    <button
-                      type="button"
-                      class="more-btn"
-                      aria-label="Borrow actions"
-                      (click)="toggleRowMenu(loan.id)">•••</button>
-                    <div class="row-origin-menu" [class.open]="openRowMenuId() === loan.id">
-                      <app-hold-button
-                        *ngIf="loan.status !== 'Returned'"
-                        label="Hold to return"
-                        confirmedLabel="✓ Returned"
-                        (confirmedAction)="markReturned(loan.id)" />
-                      <span class="menu-note" *ngIf="loan.status === 'Returned'">Already returned</span>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </ng-template>
-      </section>
-
-      <div *ngIf="selectedLoan() as detail" (click)="selectedLoan.set(null)"
-           style="position:fixed;inset:0;background:rgba(16,20,18,0.55);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px;">
-        <div (click)="$event.stopPropagation()"
-             style="background:var(--bg-card,#fff);border:1px solid var(--border-color,#ECEAE4);color:var(--text-primary,#161614);border-radius:16px;padding:24px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.28);">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
-            <div>
-              <div style="font-size:12px;font-weight:600;color:#2E6F52;">Borrow details</div>
-              <h2 style="margin:4px 0 2px;font-size:20px;">{{ detail.title }}</h2>
-              <div style="font-size:13px;color:var(--text-muted,#6E6C64);">{{ detail.author }}</div>
-            </div>
-            <button type="button" (click)="selectedLoan.set(null)"
-                    style="border:1px solid var(--border-color,#E2DFD7);background:var(--bg-surface,#FAF9F6);color:var(--text-primary,#161614);border-radius:8px;width:32px;height:32px;cursor:pointer;font-weight:700;">✕</button>
+        <div class="decor-card shelf-card">
+          <div class="nook-head">
+            <span class="nook-tag">✦ CURATOR'S SHELF</span>
+            <span class="shelf-hint">{{ hoveredBook() ? hoveredBook()!.title : 'Hover a spine' }}</span>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Member</div>
-              <div style="font-size:13.5px;font-weight:600;">{{ detail.memberName }}</div>
-            </div>
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Status</div>
-              <div style="font-size:13.5px;font-weight:600;">{{ detail.status }}</div>
-            </div>
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Borrowed date</div>
-              <div style="font-size:13.5px;font-weight:600;">{{ detail.borrowedDate }}</div>
-            </div>
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Due date</div>
-              <div style="font-size:13.5px;font-weight:600;">{{ detail.dueDate }}</div>
-            </div>
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Returned date</div>
-              <div style="font-size:13.5px;font-weight:600;">{{ detail.returnedDate || 'Not yet returned' }}</div>
-            </div>
-            <div style="background:var(--bg-surface,#FAF9F6);border:1px solid var(--border-color,#ECEAE4);border-radius:10px;padding:10px 12px;">
-              <div style="font-size:11.5px;color:var(--text-muted,#78766E);font-weight:600;">Fine accumulated</div>
-              <div style="font-size:13.5px;font-weight:600;" [style.color]="detail.fineAmount > 0 ? '#F87171' : 'var(--text-primary,#161614)'">
-                ₹{{ detail.fineAmount | number:'1.2-2' }} ({{ detail.overdueDays }}d overdue)
+
+          <div class="bookshelf-stage">
+            <div class="spines-row">
+              <div
+                *ngFor="let b of shelfBooks"
+                class="spine"
+                [style.height.px]="b.height"
+                [style.background]="b.color"
+                [style.--spine-accent]="b.accent"
+                [style.transform]="b.tilt ? 'rotate(' + b.tilt + 'deg)' : null"
+                (mouseenter)="hoveredBook.set(b)"
+                (mouseleave)="hoveredBook.set(null)">
+                <span class="spine-band"></span>
+                <span class="spine-title">{{ b.genre }}</span>
+                <span class="spine-band"></span>
               </div>
             </div>
+            <div class="shelf-ledge"></div>
+          </div>
+
+          <div class="quick-links">
+            <a *ngIf="authService.hasPermission('books.view')" [routerLink]="['/', tenantSlug, 'catalog']" class="q-pill">Catalogue</a>
+            <a *ngIf="authService.hasPermission('loans.issue')" [routerLink]="['/', tenantSlug, 'circulation']" class="q-pill">Borrowing</a>
+            <a *ngIf="authService.hasPermission('holds.place')" [routerLink]="['/', tenantSlug, 'holds']" class="q-pill">Holds</a>
+            <a *ngIf="authService.hasPermission('reports.view')" [routerLink]="['/', tenantSlug, 'reports']" class="q-pill">Reports</a>
+            <a *ngIf="authService.hasPermission('audit.view')" [routerLink]="['/', tenantSlug, 'audit']" class="q-pill">Audit log</a>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   `,
   styleUrl: './overview.component.css'
 })
-export class OverviewComponent implements OnInit, AfterViewInit {
-  @ViewChildren('tabBtn') tabButtons!: QueryList<ElementRef<HTMLButtonElement>>;
+export class OverviewComponent implements OnInit {
+  readonly loading = signal(true);
+  readonly quoteIdx = signal(0);
+  readonly hoveredBook = signal<DecorBook | null>(null);
 
   readonly todayLabel = new Date().toLocaleDateString('en-US', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric'
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric'
   });
 
-  readonly tabs: { key: 'All' | LoanStatus; label: string }[] = [
-    { key: 'All', label: 'All borrows' },
-    { key: 'Borrowed', label: 'Borrowed' },
-    { key: 'Overdue', label: 'Overdue' },
-    { key: 'Returned', label: 'Returned' }
+  readonly quotes = [
+    { text: 'A library is not a luxury but one of the necessities of life.', author: 'Henry Ward Beecher' },
+    { text: 'So many books, so little time.', author: 'Frank Zappa' },
+    { text: 'Books are a uniquely portable magic.', author: 'Stephen King' },
+    { text: 'I have always imagined that Paradise will be a kind of library.', author: 'Jorge Luis Borges' }
   ];
 
-  readonly loading = signal(true);
-  readonly activeTab = signal<'All' | LoanStatus>('All');
-  readonly loanSearchFocused = signal(false);
-  readonly openRowMenuId = signal<number | null>(null);
-  readonly selectedLoan = signal<LoanRow | null>(null);
-  readonly pillLeft = signal(0);
-  readonly pillWidth = signal(92);
-
-  readonly searchQuery = signal('');
-  readonly sortAsc = signal(true);
-
-  readonly loans = signal<LoanRow[]>([
-    {
-      id: 1,
-      title: 'The Midnight Library',
-      author: 'Matt Haig',
-      coverBg: '#274E3E',
-      memberInitials: 'OR',
-      memberBg: '#FCECD9',
-      memberName: 'Olivia Rhye',
-      borrowedDate: 'Dec 8, 2026',
-      dueDate: 'Dec 22, 2026',
-      returnedDate: null,
-      overdueDays: 0,
-      fineAmount: 0,
-      status: 'Borrowed'
-    },
-    {
-      id: 2,
-      title: 'The Creative Act',
-      author: 'Rick Rubin',
-      coverBg: '#C46C42',
-      memberInitials: 'PB',
-      memberBg: '#EFE9FB',
-      memberName: 'Phoenix Baker',
-      borrowedDate: 'Nov 28, 2026',
-      dueDate: 'Dec 12, 2026',
-      returnedDate: null,
-      overdueDays: 4,
-      fineAmount: 20,
-      status: 'Overdue'
-    },
-    {
-      id: 3,
-      title: 'Tomorrow, and Tomorrow, and Tomorrow',
-      author: 'Gabrielle Zevin',
-      coverBg: '#2E4057',
-      memberInitials: 'LS',
-      memberBg: '#E6F4EA',
-      memberName: 'Lana Steiner',
-      borrowedDate: 'Dec 11, 2026',
-      dueDate: 'Dec 25, 2026',
-      returnedDate: 'Dec 15, 2026',
-      overdueDays: 0,
-      fineAmount: 0,
-      status: 'Returned'
-    }
-  ]);
-
-  readonly onLoanCount = computed(() => this.loans().filter((l) => l.status === 'Borrowed').length);
-  readonly overdueCount = computed(() => this.loans().filter((l) => l.status === 'Overdue').length);
-
-  readonly filteredLoans = computed(() => {
-    const tab = this.activeTab();
-    const q = this.searchQuery().trim().toLowerCase();
-    const asc = this.sortAsc();
-    return this.loans()
-      .filter((l) => tab === 'All' || l.status === tab)
-      .filter((l) => !q || l.title.toLowerCase().includes(q) || l.memberName.toLowerCase().includes(q))
-      .sort((a, b) => {
-        const da = new Date(a.dueDate).getTime();
-        const db = new Date(b.dueDate).getTime();
-        return asc ? da - db : db - da;
-      });
-  });
-
-  constructor(public authService: AuthService, private http: HttpClient) {}
-
-  ngOnInit(): void {
-    if (!this.authService.hasPermission('loans.issue')) {
-      this.loans.set([]);
-      this.http.get<{
-        status: string;
-        activeBorrowsCount: number;
-        activeHoldsCount: number;
-        unpaidFinesCount: number;
-        unpaidFinesAmount: number;
-      }>('/api/me/summary').subscribe({
-        next: (s) => {
-          this.memberSummary.set(s);
-        },
-        error: () => {}
-      });
-      this.http.get<{ items: {
-        id: string;
-        bookTitle: string;
-        issuedOnUtc: string;
-        dueOnUtc: string;
-        returnedOnUtc: string | null;
-        overdueDays: number;
-        fineAccumulated: number;
-        status: string;
-      }[] }>('/api/me/borrows?page=1&pageSize=30').subscribe({
-        next: (res) => {
-          this.loans.set(res.items.map((item, idx) => ({
-            id: idx + 1,
-            title: item.bookTitle,
-            author: '',
-            coverBg: '#274E3E',
-            memberInitials: 'ME',
-            memberBg: '#E2F0D9',
-            memberName: 'You',
-            borrowedDate: new Date(item.issuedOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            dueDate: new Date(item.dueOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
-            returnedDate: item.returnedOnUtc ? new Date(item.returnedOnUtc).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : null,
-            overdueDays: item.overdueDays,
-            fineAmount: item.fineAccumulated,
-            status: item.status === 'Open' ? 'Borrowed' : 'Returned'
-          })));
-          this.loading.set(false);
-        },
-        error: () => this.loading.set(false)
-      });
-    } else {
-      if (this.authService.hasPermission('reports.view')) {
-        this.http.get<{
-          totalBooks: number;
-          totalCopies: number;
-          copiesOnLoan: number;
-          overdueBorrows: number;
-          totalMembers: number;
-          unpaidFinesCount: number;
-          unpaidFinesTotalAmount: number;
-        }>('/api/dashboard/counts').subscribe({
-          next: (c) => {
-            this.dashboardCounts.set(c);
-            this.loading.set(false);
-          },
-          error: () => this.loading.set(false)
-        });
-      } else {
-        setTimeout(() => this.loading.set(false), 300);
-      }
-    }
-  }
+  readonly shelfBooks: DecorBook[] = [
+    { title: '1984 — George Orwell', genre: 'Classic', color: '#1E4D3A', accent: '#E5C484', height: 118 },
+    { title: 'Dune — Frank Herbert', genre: 'Sci-Fi', color: '#9A5B2F', accent: '#F5E6C8', height: 132 },
+    { title: 'Clean Code — R. Martin', genre: 'Tech', color: '#274059', accent: '#93C5FD', height: 112 },
+    { title: 'The Hobbit — J.R.R. Tolkien', genre: 'Fantasy', color: '#3B6E52', accent: '#D9F2B4', height: 126 },
+    { title: 'Circe — Madeline Miller', genre: 'Myth', color: '#7D3C45', accent: '#F3C6B6', height: 122 },
+    { title: 'Sapiens — Y.N. Harari', genre: 'History', color: '#8C6D32', accent: '#F5E6C8', height: 136 },
+    { title: 'Norwegian Wood — Murakami', genre: 'Fiction', color: '#233D35', accent: '#D9B376', height: 114 },
+    { title: 'Atomic Habits — J. Clear', genre: 'Growth', color: '#4B5D4E', accent: '#E5C484', height: 124, tilt: -5 }
+  ];
 
   readonly dashboardCounts = signal<{
     totalBooks: number;
@@ -497,41 +272,53 @@ export class OverviewComponent implements OnInit, AfterViewInit {
     unpaidFinesAmount: number;
   } | null>(null);
 
-  ngAfterViewInit(): void {
-    setTimeout(() => this.updatePillPosition(), 0);
+  get tenantSlug(): string {
+    return this.tenantService.currentTenantSlug() || 'central';
   }
 
-  selectTab(tab: 'All' | LoanStatus): void {
-    this.activeTab.set(tab);
-    this.updatePillPosition();
-  }
+  constructor(
+    public authService: AuthService,
+    private tenantService: TenantService,
+    private http: HttpClient
+  ) {}
 
-  countFor(key: 'All' | LoanStatus): number {
-    const all = this.loans();
-    return key === 'All' ? all.length : all.filter((l) => l.status === key).length;
-  }
-
-  toggleSort(): void {
-    this.sortAsc.update((v) => !v);
-  }
-
-  toggleRowMenu(id: number): void {
-    this.openRowMenuId.set(this.openRowMenuId() === id ? null : id);
-  }
-
-  markReturned(id: number): void {
-    this.loans.update((rows) =>
-      rows.map((r) => (r.id === id ? { ...r, status: 'Returned' as LoanStatus } : r))
-    );
-    setTimeout(() => this.openRowMenuId.set(null), 500);
-  }
-
-  private updatePillPosition(): void {
-    const idx = this.tabs.findIndex((t) => t.key === this.activeTab());
-    const btn = this.tabButtons?.toArray()[idx]?.nativeElement;
-    if (btn) {
-      this.pillLeft.set(btn.offsetLeft - 4);
-      this.pillWidth.set(btn.offsetWidth);
+  ngOnInit(): void {
+    if (!this.authService.hasPermission('loans.issue')) {
+      this.http.get<{
+        status: string;
+        activeBorrowsCount: number;
+        activeHoldsCount: number;
+        unpaidFinesCount: number;
+        unpaidFinesAmount: number;
+      }>('/api/me/summary').subscribe({
+        next: (s) => {
+          this.memberSummary.set(s);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false)
+      });
+    } else if (this.authService.hasPermission('reports.view')) {
+      this.http.get<{
+        totalBooks: number;
+        totalCopies: number;
+        copiesOnLoan: number;
+        overdueBorrows: number;
+        totalMembers: number;
+        unpaidFinesCount: number;
+        unpaidFinesTotalAmount: number;
+      }>('/api/dashboard/counts').subscribe({
+        next: (c) => {
+          this.dashboardCounts.set(c);
+          this.loading.set(false);
+        },
+        error: () => this.loading.set(false)
+      });
+    } else {
+      setTimeout(() => this.loading.set(false), 250);
     }
+  }
+
+  nextQuote(): void {
+    this.quoteIdx.update((i) => (i + 1) % this.quotes.length);
   }
 }

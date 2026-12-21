@@ -1,26 +1,30 @@
 :root {
-  --bg-page: #F8F7F4;
-  --bg-surface: #FAF9F6;
+  --bg-page: #F7F5F0;
+  --bg-surface: #FBF9F5;
   --bg-card: #FFFFFF;
-  --bg-hover: #F1EFE9;
-  --border-color: #ECEAE4;
-  --text-primary: #161614;
-  --text-muted: #78766E;
-  --scrollbar-thumb: rgba(46, 111, 82, 0.38);
+  --bg-hover: #EFECE4;
+  --border-color: #E7E3D8;
+  --text-primary: #151816;
+  --text-muted: #70736B;
+  --accent-gold: #C59B57;
+  --accent-emerald: #1E543D;
+  --scrollbar-thumb: rgba(46, 111, 82, 0.34);
   --scrollbar-thumb-hover: #2E6F52;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg-page: #0F1412;
-  --bg-surface: #141B18;
-  --bg-card: #1A231F;
-  --bg-hover: #222E29;
-  --border-color: #2A3832;
-  --text-primary: #D8E2DD;
-  --text-muted: #8FA399;
-  --scrollbar-thumb: #2E5A46;
-  --scrollbar-thumb-hover: #4B8A6D;
+  --bg-page: #0B120F;
+  --bg-surface: #101A16;
+  --bg-card: #14211C;
+  --bg-hover: #1B2C25;
+  --border-color: rgba(217, 179, 118, 0.16);
+  --text-primary: #F0EBE0;
+  --text-muted: #93A89D;
+  --accent-gold: #D9B376;
+  --accent-emerald: #2E6F52;
+  --scrollbar-thumb: rgba(217, 179, 118, 0.28);
+  --scrollbar-thumb-hover: #D9B376;
 }
 
 html, body {
@@ -34,7 +38,43 @@ html, body {
 }
 
 .card, .stat-card, .activity-card, .book-card, .auth-card, .date-pill, .topbar {
-  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease;
+  transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease, box-shadow 0.35s ease;
+}
+
+.card, .stat-card, .activity-card, .book-card, .modal-card {
+  box-shadow: 0 4px 18px rgba(15, 24, 20, 0.04);
+}
+
+.stat-card:hover, .book-card:hover {
+  border-color: rgba(197, 155, 87, 0.38) !important;
+}
+
+.add-btn, .save-btn, .primary-btn {
+  background: linear-gradient(135deg, #1E4D3A 0%, #122B22 100%) !important;
+  color: #F5E6C8 !important;
+  border: 1px solid rgba(217, 179, 118, 0.34) !important;
+  transition: filter 0.2s ease, border-color 0.2s ease !important;
+}
+
+.add-btn:hover:not(:disabled),
+.save-btn:hover:not(:disabled),
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  border-color: rgba(217, 179, 118, 0.62) !important;
+}
+
+.page-btn.active {
+  border-color: var(--accent-gold, #C59B57) !important;
+  color: var(--accent-gold, #C59B57) !important;
+}
+
+::selection {
+  background: rgba(217, 179, 118, 0.28);
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent-gold, #C59B57) !important;
+  box-shadow: 0 0 0 3px rgba(217, 179, 118, 0.14);
 }
 
 .page {
@@ -55,6 +95,7 @@ html, body {
   background: var(--bg-card) !important;
   border-color: var(--border-color) !important;
   color: var(--text-primary) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 244, 222, 0.05) !important;
 }
 
 :root[data-theme="dark"] .empty-state,
@@ -125,9 +166,24 @@ html, body {
 }
 
 :root[data-theme="dark"] .gliding-pill,
-:root[data-theme="dark"] .tabs button.active {
+:root[data-theme="dark"] .tabs:not(:has(.gliding-pill)) button.active {
   background: var(--bg-hover) !important;
-  color: var(--text-primary) !important;
+  color: #F5E6C8 !important;
+  border: 1px solid rgba(217, 179, 118, 0.24) !important;
+}
+
+:root[data-theme="dark"] .tabs:has(.gliding-pill) button.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #F5E6C8 !important;
+}
+
+:root[data-theme="dark"] .eyebrow {
+  color: #D9B376 !important;
+}
+
+:root[data-theme="dark"] .eyebrow .dot {
+  background: #D9B376 !important;
 }
 
 :root[data-theme="dark"] .alert.error {
