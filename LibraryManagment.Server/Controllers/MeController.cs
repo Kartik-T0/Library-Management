@@ -34,6 +34,18 @@ public class MeController(IMemberService memberService) : ControllerBase
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
 
+    [HttpDelete("member-profile")]
+    public async Task<IActionResult> DeleteProfile(CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+
+        var own = await memberService.GetOwnProfileAsync(userId, ct);
+        if (!own.Succeeded) return Problem(detail: own.Error, statusCode: own.StatusCode);
+
+        var result = await memberService.DeleteCompletelyAsync(own.Data!.Id, ct);
+        return result.Succeeded ? NoContent() : Problem(detail: result.Error, statusCode: result.StatusCode);
+    }
+
     private bool TryGetUserId(out Guid userId)
     {
         var raw = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);

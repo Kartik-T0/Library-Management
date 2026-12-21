@@ -1,0 +1,108 @@
+@baseUrl = http://localhost:5145
+
+### 1. Login as Central Librarian
+# @name centralLogin
+POST {{baseUrl}}/api/auth/login
+Host: central.localhost:5145
+Content-Type: application/json
+
+{
+  "email": "librarian@central.org",
+  "password": "Password123"
+}
+
+### 2. Dashboard counts (Central)
+GET {{baseUrl}}/api/dashboard/counts
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 3. Borrows per month (JSON & CSV)
+GET {{baseUrl}}/api/reports/borrows-per-month
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+###
+GET {{baseUrl}}/api/reports/borrows-per-month?from=2026-01-01&to=2026-12-31&format=csv
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 4. Most-borrowed titles (1m, 6m, 1y, all, CSV)
+GET {{baseUrl}}/api/reports/most-borrowed?period=1m&limit=10
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+###
+GET {{baseUrl}}/api/reports/most-borrowed?period=all&limit=10&format=csv
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 5. Overdue by member (JSON & CSV)
+GET {{baseUrl}}/api/reports/overdue-by-member
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+###
+GET {{baseUrl}}/api/reports/overdue-by-member?format=csv
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 6. Fines collected per month (JSON & CSV)
+GET {{baseUrl}}/api/reports/fines-collected-per-month?from=2026-01-01&to=2026-12-31
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+###
+GET {{baseUrl}}/api/reports/fines-collected-per-month?from=2026-01-01&to=2026-12-31&format=csv
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 7. New members per month (JSON & CSV)
+GET {{baseUrl}}/api/reports/new-members-per-month?from=2026-01-01&to=2026-12-31
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+###
+GET {{baseUrl}}/api/reports/new-members-per-month?from=2026-01-01&to=2026-12-31&format=csv
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 8. Invalid date range -> 400 ProblemDetails
+GET {{baseUrl}}/api/reports/borrows-per-month?from=2026-12-31&to=2026-01-01
+Host: central.localhost:5145
+Authorization: Bearer {{centralLogin.response.body.accessToken}}
+
+### 9. Unauthenticated -> 401
+GET {{baseUrl}}/api/dashboard/counts
+Host: central.localhost:5145
+
+### 10. Member role -> 403 Forbidden
+# @name memberLogin
+POST {{baseUrl}}/api/auth/login
+Host: central.localhost:5145
+Content-Type: application/json
+
+{
+  "email": "member@central.org",
+  "password": "Password123"
+}
+
+###
+GET {{baseUrl}}/api/dashboard/counts
+Host: central.localhost:5145
+Authorization: Bearer {{memberLogin.response.body.accessToken}}
+
+### 11. Riverside tenant isolation check
+# @name riversideLogin
+POST {{baseUrl}}/api/auth/login
+Host: riverside.localhost:5145
+Content-Type: application/json
+
+{
+  "email": "librarian@riverside.org",
+  "password": "Password123"
+}
+
+###
+GET {{baseUrl}}/api/dashboard/counts
+Host: riverside.localhost:5145
+Authorization: Bearer {{riversideLogin.response.body.accessToken}}

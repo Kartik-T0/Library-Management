@@ -102,6 +102,8 @@ builder.Services.AddScoped<ICirculationService, CirculationService>();
 builder.Services.AddScoped<IHoldService, HoldService>();
 builder.Services.AddScoped<IFineService, FineService>();
 builder.Services.AddScoped<IMemberPortalService, MemberPortalService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddHostedService<HoldExpiryBackgroundService>();
 builder.Services.AddProblemDetails();
 builder.Services.AddHttpClient();
@@ -134,6 +136,7 @@ if (app.Environment.IsDevelopment())
     var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
     await UserSeeder.SeedAsync(db, userManager);
     await SampleDataSeeder.SeedAsync(db);
+    await UserSeeder.ProvisionMissingMemberLoginsAsync(db, userManager);
 }
 
 app.UseHttpsRedirection();
