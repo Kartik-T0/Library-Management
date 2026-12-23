@@ -22,7 +22,12 @@ public class BookService(
             return ServiceResult<BookResponse>.Fail("Tenant context is missing.", 400);
         }
 
-        if (!TryNormalizeIsbn(request.Isbn, out var isbn))
+        string isbn;
+        if (string.IsNullOrWhiteSpace(request.Isbn))
+        {
+            isbn = $"NA-{Guid.NewGuid().ToString("N")[..10]}";
+        }
+        else if (!TryNormalizeIsbn(request.Isbn, out isbn))
         {
             return ServiceResult<BookResponse>.Fail("ISBN must contain 10 or 13 digits.", 400);
         }
@@ -60,6 +65,37 @@ public class BookService(
         }
     }
 
+    public async Task<ServiceResult<bool>> DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id, ct);
+        if (book is null)
+        {
+            return ServiceResult<bool>.Fail("Book not found.", 404);
+        }
+
+        var hasActiveLoan = await db.Loans.AnyAsync(l => l.BookCopy.BookId == id && l.ReturnedOnUtc == null, ct);
+        if (hasActiveLoan)
+        {
+            return ServiceResult<bool>.Fail("Cannot delete a book that currently has copies on loan.", 409);
+        }
+
+        if (!string.IsNullOrEmpty(book.CoverImagePath))
+        {
+            fileStorage.Delete(book.CoverImagePath);
+        }
+
+        db.Books.Remove(book);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return ServiceResult<bool>.Ok(true);
+        }
+        catch (DbUpdateException)
+        {
+            return ServiceResult<bool>.Fail("Cannot delete this book because it has borrowing or hold history.", 409);
+        }
+    }
+
     public async Task<ServiceResult<BookResponse>> UpdateAsync(Guid id, UpdateBookRequest request, CancellationToken ct = default)
     {
         var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id, ct);
@@ -68,7 +104,12 @@ public class BookService(
             return ServiceResult<BookResponse>.Fail("Book not found.", 404);
         }
 
-        if (!TryNormalizeIsbn(request.Isbn, out var isbn))
+        string isbn;
+        if (string.IsNullOrWhiteSpace(request.Isbn))
+        {
+            isbn = book.Isbn;
+        }
+        else if (!TryNormalizeIsbn(request.Isbn, out isbn))
         {
             return ServiceResult<BookResponse>.Fail("ISBN must contain 10 or 13 digits.", 400);
         }

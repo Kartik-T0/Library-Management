@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
@@ -33,12 +34,12 @@ interface PagedMembers {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Directory</div>
-          <h1>Library members</h1>
-          <p class="subtitle">Manage memberships, statuses, and reader profiles.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Directory', 'निर्देशिका') }}</div>
+          <h1>{{ selfServiceOnly() ? themeService.t('My profile', 'मेरी प्रोफ़ाइल') : themeService.t('Library members', 'पुस्तकालय सदस्य') }}</h1>
+          <p class="subtitle">{{ themeService.t('Manage memberships, statuses, and reader profiles.', 'सदस्यता, स्थिति और पाठक प्रोफ़ाइल प्रबंधित करें।') }}</p>
         </div>
         <button *ngIf="!selfServiceOnly()" type="button" appMagnetic class="add-btn" (click)="showCreate.set(!showCreate())">
-          {{ showCreate() ? 'Close' : '+ New member' }}
+          {{ showCreate() ? themeService.t('Close', 'बंद करें') : themeService.t('+ New member', '+ नया सदस्य') }}
         </button>
       </div>
 
@@ -47,19 +48,19 @@ interface PagedMembers {
 
       <!-- Create member form (Staff) -->
       <form *ngIf="showCreate() && !selfServiceOnly()" (ngSubmit)="createMember()" class="card form-card">
-        <h3>Register member</h3>
+        <h3>{{ themeService.t('Register member', 'सदस्य पंजीकृत करें') }}</h3>
         <div class="grid-2">
-          <label><span>First name</span><input [(ngModel)]="newMember.firstName" name="fn" required /></label>
-          <label><span>Last name</span><input [(ngModel)]="newMember.lastName" name="ln" required /></label>
-          <label><span>Email</span><input type="email" [(ngModel)]="newMember.email" name="em" required /></label>
-          <label><span>Phone</span><input [(ngModel)]="newMember.phone" name="ph" /></label>
+          <label><span>{{ themeService.t('First name', 'पहला नाम') }}</span><input [(ngModel)]="newMember.firstName" name="fn" required /></label>
+          <label><span>{{ themeService.t('Last name', 'उपनाम') }}</span><input [(ngModel)]="newMember.lastName" name="ln" required /></label>
+          <label><span>{{ themeService.t('Email', 'ईमेल') }}</span><input type="email" [(ngModel)]="newMember.email" name="em" required /></label>
+          <label><span>{{ themeService.t('Phone', 'फ़ोन') }}</span><input [(ngModel)]="newMember.phone" name="ph" /></label>
         </div>
-        <button type="submit" class="save-btn">Create member</button>
+        <button type="submit" class="save-btn">{{ themeService.t('Create member', 'सदस्य जोड़ें') }}</button>
       </form>
 
       <!-- Self-service profile (when logged in as Member without staff directory access) -->
       <div *ngIf="selfServiceOnly()" class="card">
-        <h3>My member profile</h3>
+        <h3>{{ themeService.t('My member profile', 'मेरी सदस्य प्रोफ़ाइल') }}</h3>
         <div *ngIf="ownProfile(); else noProfile">
           <p class="meta">Membership ID: <strong>{{ ownProfile()!.membershipId }}</strong> · Status: <strong>{{ ownProfile()!.status }}</strong></p>
           <div class="grid-2" style="margin-top:12px;">
@@ -68,14 +69,14 @@ interface PagedMembers {
             <div class="detail-item"><span class="detail-label">Email</span><span class="detail-value">{{ ownProfile()!.email }}</span></div>
             <div class="detail-item"><span class="detail-label">Phone</span><span class="detail-value">{{ ownProfile()!.phone || '—' }}</span></div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;">
+          <div class="self-footer">
             <p class="muted" style="margin:0;">Contact a librarian to update your email, phone, or membership details.</p>
             <button type="button" class="mini-btn warn" (click)="confirmDelete(ownProfile()!, true)">Delete profile</button>
           </div>
 
           <h3 style="margin-top:24px;">My borrow history (last 90 days)</h3>
           <div class="empty-state" *ngIf="myBorrows().length === 0">No borrows in the last 90 days.</div>
-          <table class="members-table" *ngIf="myBorrows().length > 0">
+          <table class="members-table resp-table" *ngIf="myBorrows().length > 0">
             <thead>
               <tr>
                 <th>Book / Barcode</th>
@@ -90,17 +91,19 @@ interface PagedMembers {
             </thead>
             <tbody>
               <tr *ngFor="let b of myBorrows()">
-                <td>
-                  <div class="name">{{ b.bookTitle }}</div>
-                  <div class="mono sub">{{ b.barcode }}</div>
+                <td data-label="Book">
+                  <div>
+                    <div class="name">{{ b.bookTitle }}</div>
+                    <div class="mono sub">{{ b.barcode }}</div>
+                  </div>
                 </td>
-                <td>{{ b.issuedOnUtc | date:'mediumDate' }}</td>
-                <td>{{ b.dueOnUtc | date:'mediumDate' }}</td>
-                <td>{{ b.returnedOnUtc ? (b.returnedOnUtc | date:'mediumDate') : '—' }}</td>
-                <td>{{ b.renewalCount }}</td>
-                <td>{{ b.fineAccumulated > 0 ? (b.currency + ' ' + (b.fineAccumulated | number:'1.2-2')) : '—' }}</td>
-                <td><span class="status-pill" [ngClass]="b.status === 'Open' ? 'active' : 'returned'">• {{ b.status === 'Open' ? 'Borrowed' : b.status }}</span></td>
-                <td>
+                <td data-label="Borrowed">{{ b.issuedOnUtc | date:'mediumDate' }}</td>
+                <td data-label="Due date">{{ b.dueOnUtc | date:'mediumDate' }}</td>
+                <td data-label="Returned">{{ b.returnedOnUtc ? (b.returnedOnUtc | date:'mediumDate') : '—' }}</td>
+                <td data-label="Renewals">{{ b.renewalCount }}</td>
+                <td data-label="Fine">{{ b.fineAccumulated > 0 ? (b.currency + ' ' + (b.fineAccumulated | number:'1.2-2')) : '—' }}</td>
+                <td data-label="Status"><span class="status-pill" [ngClass]="b.status === 'Open' ? 'active' : 'returned'">• {{ b.status === 'Open' ? 'Borrowed' : b.status }}</span></td>
+                <td class="actions" [class.empty-actions]="b.status !== 'Open'">
                   <button *ngIf="b.status === 'Open'" type="button" class="mini-btn" (click)="requestRenewal(b.id)">Request renewal</button>
                 </td>
               </tr>
@@ -119,29 +122,29 @@ interface PagedMembers {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted,#78766E);flex-shrink:0;" aria-hidden="true">
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
-            <input [(ngModel)]="search" (ngModelChange)="loadMembers(1)" placeholder="Search by name, email, or ID..." />
+            <input [(ngModel)]="search" (ngModelChange)="loadMembers(1)" [placeholder]="themeService.t('Search by name, email, or ID...', 'नाम, ईमेल या आईडी से खोजें...')" />
           </div>
-          <span class="total">{{ totalCount() }} total</span>
+          <span class="total">{{ totalCount() }} {{ themeService.t('total', 'कुल') }}</span>
         </div>
 
-        <table class="members-table" *ngIf="!loading(); else skel">
+        <table class="members-table resp-table" *ngIf="!loading(); else skel">
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Name</th>
-              <th>Email</th>
-              <th>Phone</th>
-              <th>Status</th>
-              <th class="actions-head">Actions</th>
+              <th>{{ themeService.t('ID', 'आईडी') }}</th>
+              <th>{{ themeService.t('Name', 'नाम') }}</th>
+              <th>{{ themeService.t('Email', 'ईमेल') }}</th>
+              <th>{{ themeService.t('Phone', 'फ़ोन') }}</th>
+              <th>{{ themeService.t('Status', 'स्थिति') }}</th>
+              <th class="actions-head">{{ themeService.t('Actions', 'कार्रवाई') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let m of members()">
-              <td class="mono">{{ m.membershipId }}</td>
-              <td>{{ m.firstName }} {{ m.lastName }}</td>
-              <td class="muted">{{ m.email }}</td>
-              <td class="mono">{{ m.phone || '—' }}</td>
-              <td>
+              <td data-label="ID" class="mono">{{ m.membershipId }}</td>
+              <td data-label="Name" class="name">{{ m.firstName }} {{ m.lastName }}</td>
+              <td data-label="Email" class="muted break-cell">{{ m.email }}</td>
+              <td data-label="Phone" class="mono">{{ m.phone || '—' }}</td>
+              <td data-label="Status">
                 <span class="status-pill" [ngClass]="m.status.toLowerCase()">• {{ m.status }}</span>
               </td>
               <td class="actions">
@@ -203,45 +206,45 @@ interface PagedMembers {
           <ng-container *ngIf="!historyLoading()">
             <h4>Borrows ({{ historyBorrows().length }})</h4>
             <div class="empty-state" *ngIf="historyBorrows().length === 0">No borrow history.</div>
-            <table class="members-table" *ngIf="historyBorrows().length > 0">
+            <table class="members-table resp-table" *ngIf="historyBorrows().length > 0">
               <thead><tr><th>Book / Barcode</th><th>Borrowed</th><th>Due</th><th>Returned</th><th>Fine</th><th>Status</th></tr></thead>
               <tbody>
                 <tr *ngFor="let b of historyBorrows()">
-                  <td><div class="name">{{ b.bookTitle }}</div><div class="mono sub">{{ b.barcode }}</div></td>
-                  <td>{{ b.issuedOnUtc | date:'mediumDate' }}</td>
-                  <td>{{ b.dueOnUtc | date:'mediumDate' }}</td>
-                  <td>{{ b.returnedOnUtc ? (b.returnedOnUtc | date:'mediumDate') : '—' }}</td>
-                  <td>{{ b.fineAccumulated > 0 ? (b.currency + ' ' + (b.fineAccumulated | number:'1.2-2')) : '—' }}</td>
-                  <td><span class="status-pill" [ngClass]="b.status === 'Open' ? 'active' : 'returned'">• {{ b.status === 'Open' ? 'Borrowed' : b.status }}</span></td>
+                  <td data-label="Book"><div><div class="name">{{ b.bookTitle }}</div><div class="mono sub">{{ b.barcode }}</div></div></td>
+                  <td data-label="Borrowed">{{ b.issuedOnUtc | date:'mediumDate' }}</td>
+                  <td data-label="Due">{{ b.dueOnUtc | date:'mediumDate' }}</td>
+                  <td data-label="Returned">{{ b.returnedOnUtc ? (b.returnedOnUtc | date:'mediumDate') : '—' }}</td>
+                  <td data-label="Fine">{{ b.fineAccumulated > 0 ? (b.currency + ' ' + (b.fineAccumulated | number:'1.2-2')) : '—' }}</td>
+                  <td data-label="Status"><span class="status-pill" [ngClass]="b.status === 'Open' ? 'active' : 'returned'">• {{ b.status === 'Open' ? 'Borrowed' : b.status }}</span></td>
                 </tr>
               </tbody>
             </table>
 
             <h4 style="margin-top:18px;">Fines ({{ historyFines().length }})</h4>
             <div class="empty-state" *ngIf="historyFines().length === 0">No fines recorded.</div>
-            <table class="members-table" *ngIf="historyFines().length > 0">
+            <table class="members-table resp-table" *ngIf="historyFines().length > 0">
               <thead><tr><th>Reason</th><th>Total</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead>
               <tbody>
                 <tr *ngFor="let f of historyFines()">
-                  <td><div class="name">{{ f.reason }}</div><div class="sub" *ngIf="f.notes">{{ f.notes }}</div></td>
-                  <td>₹{{ f.amount | number:'1.2-2' }}</td>
-                  <td>₹{{ f.paidAmount | number:'1.2-2' }}</td>
-                  <td class="name">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
-                  <td><span class="status-pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
+                  <td data-label="Reason"><div><div class="name">{{ f.reason }}</div><div class="sub" *ngIf="f.notes">{{ f.notes }}</div></div></td>
+                  <td data-label="Total">₹{{ f.amount | number:'1.2-2' }}</td>
+                  <td data-label="Paid">₹{{ f.paidAmount | number:'1.2-2' }}</td>
+                  <td data-label="Balance" class="name">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
+                  <td data-label="Status"><span class="status-pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
                 </tr>
               </tbody>
             </table>
 
             <h4 style="margin-top:18px;">Holds ({{ historyHolds().length }})</h4>
             <div class="empty-state" *ngIf="historyHolds().length === 0">No holds recorded.</div>
-            <table class="members-table" *ngIf="historyHolds().length > 0">
+            <table class="members-table resp-table" *ngIf="historyHolds().length > 0">
               <thead><tr><th>Book</th><th>Placed</th><th>Assigned Copy</th><th>Status</th></tr></thead>
               <tbody>
                 <tr *ngFor="let h of historyHolds()">
-                  <td class="name">{{ h.bookTitle }}</td>
-                  <td>{{ h.placedOnUtc | date:'mediumDate' }}</td>
-                  <td class="mono">{{ h.assignedBarcode || '—' }}</td>
-                  <td><span class="status-pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
+                  <td data-label="Book" class="name">{{ h.bookTitle }}</td>
+                  <td data-label="Placed">{{ h.placedOnUtc | date:'mediumDate' }}</td>
+                  <td data-label="Copy" class="mono">{{ h.assignedBarcode || '—' }}</td>
+                  <td data-label="Status"><span class="status-pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
                 </tr>
               </tbody>
             </table>
@@ -323,7 +326,12 @@ interface PagedMembers {
     :host ::ng-deep .delete-hold-btn .hold-btn { width: 100%; padding: 12px 18px; font-size: 14px; font-weight: 700; justify-content: center; }
     .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
     .modal-header h2 { margin: 2px 0 4px; font-size: 20px; }
-    .close-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
+    .self-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+    .close-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; flex-shrink: 0; }
+    @media (max-width: 720px) {
+      .search-box { width: 100%; flex: 1; box-sizing: border-box; }
+      .actions { flex-wrap: wrap; justify-content: flex-start; }
+    }
   `]
 })
 export class MembersComponent implements OnInit {
@@ -340,7 +348,7 @@ export class MembersComponent implements OnInit {
   newMember = { firstName: '', lastName: '', email: '', phone: '' };
   ownEdit = { firstName: '', lastName: '', email: '', phone: '' };
 
-  constructor(private http: HttpClient, private auth: AuthService) {}
+  constructor(private http: HttpClient, private auth: AuthService, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.loadMembers(1);

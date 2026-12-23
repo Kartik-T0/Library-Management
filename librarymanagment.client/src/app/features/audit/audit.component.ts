@@ -2,6 +2,7 @@ import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { ThemeService } from '../../core/services/theme.service';
 
 interface AuditEntry {
   id: string;
@@ -14,6 +15,22 @@ interface AuditEntry {
   changesJson: string | null;
   previousHash: string;
   entryHash: string;
+}
+
+interface AuditUserOption {
+  userId: string;
+  userName: string;
+}
+
+interface AuditEntityOption {
+  entityType: string;
+  entityId: string;
+  label: string;
+}
+
+interface AuditFilterOptions {
+  users: AuditUserOption[];
+  entities: AuditEntityOption[];
 }
 
 interface PagedAuditResponse {
@@ -31,21 +48,21 @@ interface PagedAuditResponse {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Security &amp; compliance</div>
-          <h1>Audit log</h1>
-          <p class="subtitle">Tamper-evident record of all committed tenant changes and exports.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Security & compliance', 'सुरक्षा और अनुपालन') }}</div>
+          <h1>{{ themeService.t('Audit log', 'ऑडिट लॉग') }}</h1>
+          <p class="subtitle">{{ themeService.t('Tamper-evident record of all committed tenant changes and exports.', 'सभी परिवर्तनों और निर्यात का सुरक्षित रिकॉर्ड।') }}</p>
         </div>
         <button class="primary-btn" type="button" (click)="exportCsv()" [disabled]="exporting()">
-          {{ exporting() ? 'Exporting...' : 'Export CSV' }}
+          {{ exporting() ? themeService.t('Exporting...', 'निर्यात हो रहा है...') : themeService.t('Export CSV', 'CSV निर्यात करें') }}
         </button>
       </div>
 
       <section class="card filter-card">
         <div class="filter-grid">
           <label>
-            <span>Entity type</span>
+            <span>{{ themeService.t('Entity type', 'इकाई प्रकार') }}</span>
             <select [(ngModel)]="entityType" name="entityType">
-              <option value="">All entities</option>
+              <option value="">{{ themeService.t('All entities', 'सभी इकाइयाँ') }}</option>
               <option value="Book">Book</option>
               <option value="BookCopy">BookCopy</option>
               <option value="Member">Member</option>
@@ -61,9 +78,9 @@ interface PagedAuditResponse {
           </label>
 
           <label>
-            <span>Action</span>
+            <span>{{ themeService.t('Action', 'कार्रवाई') }}</span>
             <select [(ngModel)]="action" name="action">
-              <option value="">All actions</option>
+              <option value="">{{ themeService.t('All actions', 'सभी कार्रवाइयाँ') }}</option>
               <option value="Created">Created</option>
               <option value="Updated">Updated</option>
               <option value="Deleted">Deleted</option>
@@ -72,13 +89,23 @@ interface PagedAuditResponse {
           </label>
 
           <label>
-            <span>Entity ID</span>
-            <input type="text" [(ngModel)]="entityId" name="entityId" placeholder="GUID or key" />
+            <span>{{ themeService.t('Entity', 'इकाई') }}</span>
+            <select [(ngModel)]="entityId" name="entityId">
+              <option value="">{{ themeService.t('All entities', 'सभी इकाइयाँ') }}</option>
+              <option *ngFor="let e of filteredEntityOptions()" [value]="e.entityId">
+                {{ entityType ? e.label : e.entityType + ': ' + e.label }}
+              </option>
+            </select>
           </label>
 
           <label>
-            <span>User ID</span>
-            <input type="text" [(ngModel)]="userId" name="userId" placeholder="User GUID" />
+            <span>{{ themeService.t('User', 'उपयोगकर्ता') }}</span>
+            <select [(ngModel)]="userId" name="userId">
+              <option value="">{{ themeService.t('All users', 'सभी उपयोगकर्ता') }}</option>
+              <option *ngFor="let u of userOptions()" [value]="u.userId">
+                {{ u.userName }}
+              </option>
+            </select>
           </label>
         </div>
 
@@ -131,22 +158,22 @@ interface PagedAuditResponse {
         </div>
 
         <div class="filter-actions">
-          <button class="mini-btn" type="button" (click)="clearFilters()">Clear</button>
-          <button class="primary-btn" type="button" (click)="applyFilters()">Apply filters</button>
+          <button class="mini-btn" type="button" (click)="clearFilters()">{{ themeService.t('Clear', 'साफ़ करें') }}</button>
+          <button class="primary-btn" type="button" (click)="applyFilters()">{{ themeService.t('Apply filters', 'फ़िल्टर लागू करें') }}</button>
         </div>
       </section>
 
       <div class="alert error" *ngIf="error()">{{ error() }}</div>
 
       <section class="card table-card">
-        <div *ngIf="loading()" class="empty-state">Loading audit records...</div>
+        <div *ngIf="loading()" class="empty-state">{{ themeService.t('Loading audit records...', 'ऑडिट रिकॉर्ड लोड हो रहे हैं...') }}</div>
 
         <div *ngIf="!loading() && items().length === 0" class="empty-state">
-          No audit records match the selected filters.
+          {{ themeService.t('No audit records match the selected filters.', 'चयनित फ़िल्टर से कोई रिकॉर्ड मेल नहीं खाया।') }}
         </div>
 
         <div class="table-wrap" *ngIf="!loading() && items().length > 0">
-          <table>
+          <table class="resp-table">
             <thead>
               <tr>
                 <th>Timestamp (UTC)</th>
@@ -160,21 +187,25 @@ interface PagedAuditResponse {
             </thead>
             <tbody>
               <tr *ngFor="let row of items()">
-                <td class="mono">{{ row.changedOnUtc | date:'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
-                <td>
-                  <div class="actor-name">{{ row.userName }}</div>
-                  <div class="t-sub mono" *ngIf="row.userId">{{ row.userId | slice:0:8 }}…</div>
+                <td data-label="Timestamp" class="mono">{{ row.changedOnUtc | date:'yyyy-MM-dd HH:mm:ss' : 'UTC' }}</td>
+                <td data-label="Actor">
+                  <div>
+                    <div class="actor-name">{{ row.userName }}</div>
+                    <div class="t-sub mono" *ngIf="row.userId">{{ row.userId | slice:0:8 }}…</div>
+                  </div>
                 </td>
-                <td>
+                <td data-label="Action">
                   <span class="action-pill" [class]="row.action.toLowerCase()">{{ row.action }}</span>
                 </td>
-                <td>
-                  <div class="t-title">{{ row.entityType }}</div>
-                  <div class="t-sub mono">{{ row.entityId }}</div>
+                <td data-label="Entity">
+                  <div>
+                    <div class="t-title">{{ row.entityType }}</div>
+                    <div class="t-sub mono break-cell">{{ row.entityId }}</div>
+                  </div>
                 </td>
-                <td class="changes-cell">{{ summarize(row.changesJson) }}</td>
-                <td class="mono hash-cell" [title]="row.entryHash">{{ row.entryHash | slice:0:10 }}…</td>
-                <td class="right">
+                <td data-label="Summary" class="changes-cell">{{ summarize(row.changesJson) }}</td>
+                <td data-label="Hash" class="mono hash-cell" [title]="row.entryHash">{{ row.entryHash | slice:0:10 }}…</td>
+                <td class="actions">
                   <button class="mini-btn" type="button" (click)="selected.set(row)">Inspect</button>
                 </td>
               </tr>
@@ -298,6 +329,15 @@ interface PagedAuditResponse {
     .detail-block { margin-top: 12px; }
     .json-pre { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; font-size: 12px; overflow-x: auto; margin: 0; }
     .hash-box { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; word-break: break-all; display: flex; flex-direction: column; gap: 4px; }
+    @media (max-width: 720px) {
+      .filter-grid { grid-template-columns: 1fr 1fr; }
+      .changes-cell { max-width: none; white-space: normal; }
+    }
+    @media (max-width: 480px) {
+      .filter-grid { grid-template-columns: 1fr; }
+      .filter-actions { justify-content: stretch; }
+      .filter-actions button { flex: 1; }
+    }
   `]
 })
 export class AuditComponent implements OnInit {
@@ -309,6 +349,8 @@ export class AuditComponent implements OnInit {
   readonly pageSize = 25;
   readonly totalCount = signal(0);
   readonly selected = signal<AuditEntry | null>(null);
+  readonly userOptions = signal<AuditUserOption[]>([]);
+  readonly entityOptions = signal<AuditEntityOption[]>([]);
 
   entityType = '';
   action = '';
@@ -320,10 +362,25 @@ export class AuditComponent implements OnInit {
   endMonthIdx = 11;
   private rangeActive = false;
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, public themeService: ThemeService) {}
 
   ngOnInit(): void {
+    this.loadOptions();
     this.load();
+  }
+
+  filteredEntityOptions(): AuditEntityOption[] {
+    const all = this.entityOptions();
+    return this.entityType ? all.filter(e => e.entityType === this.entityType) : all;
+  }
+
+  private loadOptions(): void {
+    this.http.get<AuditFilterOptions>('/api/audit/options').subscribe({
+      next: (res) => {
+        this.userOptions.set(res.users);
+        this.entityOptions.set(res.entities);
+      }
+    });
   }
 
   onStartChange(val: number): void {

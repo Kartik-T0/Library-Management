@@ -24,8 +24,19 @@ public record AuditQueryFilter(
     int Page = 1,
     int PageSize = 25);
 
+public record AuditUserOptionDto(Guid UserId, string UserName);
+
+public record AuditEntityOptionDto(string EntityType, string EntityId, string Label);
+
+public record AuditFilterOptionsDto(
+    IReadOnlyList<AuditUserOptionDto> Users,
+    IReadOnlyList<AuditEntityOptionDto> Entities);
+
 public interface IAuditQueryService
 {
+    Task<ServiceResult<AuditFilterOptionsDto>> GetFilterOptionsAsync(
+        CancellationToken ct = default);
+
     Task<ServiceResult<PagedResult<AuditEntryDto>>> GetPagedAsync(
         AuditQueryFilter filter,
         CancellationToken ct = default);

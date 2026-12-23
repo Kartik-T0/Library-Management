@@ -65,7 +65,7 @@ public class CreateBookRequest
     [Required, MaxLength(200)]
     public string Author { get; set; } = string.Empty;
 
-    [Required, MaxLength(20)]
+    [MaxLength(20)]
     public string Isbn { get; set; } = string.Empty;
 
     [MaxLength(200)]
@@ -89,7 +89,7 @@ public class UpdateBookRequest
     [Required, MaxLength(200)]
     public string Author { get; set; } = string.Empty;
 
-    [Required, MaxLength(20)]
+    [MaxLength(20)]
     public string Isbn { get; set; } = string.Empty;
 
     [MaxLength(200)]
@@ -126,6 +126,7 @@ public interface IBookService
 {
     Task<ServiceResult<BookResponse>> CreateAsync(CreateBookRequest request, CancellationToken ct = default);
     Task<ServiceResult<BookResponse>> UpdateAsync(Guid id, UpdateBookRequest request, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteAsync(Guid id, CancellationToken ct = default);
     Task<ServiceResult<BookDetailResponse>> GetByIdAsync(Guid id, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<BookResponse>>> SearchAsync(string? search, string? category, int page = 1, int pageSize = 20, CancellationToken ct = default);
     Task<ServiceResult<BookCopyResponse>> AddCopyAsync(Guid bookId, AddCopyRequest request, CancellationToken ct = default);

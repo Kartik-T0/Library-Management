@@ -15,10 +15,10 @@ import { PlaceholderPageComponent } from './features/placeholder/placeholder-pag
 import { permissionGuard } from './core/guards/permission.guard';
 
 const routes: Routes = [
-  { path: '', redirectTo: 'central/login', pathMatch: 'full' },
-  { path: ':tenant/login', component: AuthPageComponent },
+  { path: '', redirectTo: 'login', pathMatch: 'full' },
+  { path: 'login', component: AuthPageComponent },
   {
-    path: ':tenant',
+    path: '',
     component: TenantShellComponent,
     canActivate: [permissionGuard],
     children: [
@@ -34,7 +34,8 @@ const routes: Routes = [
       { path: 'settings', component: SettingsComponent, canActivate: [permissionGuard], data: { permission: 'tenant.manage' } },
       { path: 'help', component: PlaceholderPageComponent, data: { title: 'Help center' } }
     ]
-  }
+  },
+  { path: '**', redirectTo: 'overview' }
 ];
 
 @NgModule({

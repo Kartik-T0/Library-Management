@@ -20,9 +20,9 @@ import { ThemeService } from '../../core/services/theme.service';
     <header class="topbar" [class.expanded]="!sidebarOpen">
       <div class="topbar-left">
         <div class="breadcrumb">
-          <span class="crumb-muted">Workspace</span>
+          <span class="crumb-muted">{{ themeService.t('Workspace', 'कार्यक्षेत्र') }}</span>
           <span class="crumb-sep">›</span>
-          <span class="crumb-active">{{ pageTitle }}</span>
+          <span class="crumb-active">{{ translateTitle(pageTitle) }}</span>
         </div>
       </div>
 
@@ -83,25 +83,61 @@ import { ThemeService } from '../../core/services/theme.service';
           </div>
         </div>
 
-        <button
-          type="button"
-          class="theme-switch"
-          role="switch"
-          [attr.aria-checked]="themeService.isDark()"
-          [attr.aria-label]="themeService.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
-          [class.dark]="themeService.isDark()"
-          (click)="themeService.toggle()">
-          <span class="theme-track">
-            <span class="theme-thumb">
-              <svg *ngIf="!themeService.isDark()" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
-              </svg>
-              <svg *ngIf="themeService.isDark()" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
-              </svg>
-            </span>
-          </span>
-        </button>
+        <div class="menu-anchor">
+          <button
+            type="button"
+            class="prefs-trigger"
+            [class.open]="openMenu() === 'prefs'"
+            [attr.aria-expanded]="openMenu() === 'prefs'"
+            aria-label="Display preferences"
+            (click)="toggleMenu('prefs')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/>
+              <line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/>
+              <line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/>
+              <line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/>
+            </svg>
+            <span class="prefs-label">{{ themeService.t('Display', 'दिखावट') }}</span>
+            <svg class="prefs-chevron" [class.rotated]="openMenu() === 'prefs'" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9"/>
+            </svg>
+          </button>
+
+          <div class="origin-menu prefs-menu" [class.open]="openMenu() === 'prefs'" (click)="$event.stopPropagation()">
+            <div class="menu-title">{{ themeService.t('Theme', 'थीम') }}</div>
+            <div class="pref-group">
+              <button type="button" class="pref-pill" [class.selected]="!themeService.isDark()" (click)="themeService.setDark(false)">
+                ☀ {{ themeService.t('Light', 'लाइट') }}
+              </button>
+              <button type="button" class="pref-pill" [class.selected]="themeService.isDark()" (click)="themeService.setDark(true)">
+                🌙 {{ themeService.t('Dark', 'डार्क') }}
+              </button>
+            </div>
+
+            <div class="menu-title">{{ themeService.t('Language', 'भाषा') }}</div>
+            <div class="pref-group">
+              <button type="button" class="pref-pill" [class.selected]="themeService.lang() === 'en'" (click)="themeService.setLang('en')">
+                English
+              </button>
+              <button type="button" class="pref-pill" [class.selected]="themeService.lang() === 'hi'" (click)="themeService.setLang('hi')">
+                हिन्दी
+              </button>
+            </div>
+
+            <div class="menu-title">{{ themeService.t('Font size', 'फ़ॉन्ट आकार') }}</div>
+            <div class="pref-group three">
+              <button type="button" class="pref-pill" [class.selected]="themeService.fontSize() === 'small'" (click)="themeService.setFontSize('small')">
+                {{ themeService.t('Small', 'छोटा') }}
+              </button>
+              <button type="button" class="pref-pill" [class.selected]="themeService.fontSize() === 'medium'" (click)="themeService.setFontSize('medium')">
+                {{ themeService.t('Medium', 'मध्यम') }}
+              </button>
+              <button type="button" class="pref-pill" [class.selected]="themeService.fontSize() === 'large'" (click)="themeService.setFontSize('large')">
+                {{ themeService.t('Large', 'बड़ा') }}
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="menu-anchor">
           <button type="button" class="profile-trigger" (click)="toggleMenu('profile')">
@@ -117,7 +153,7 @@ import { ThemeService } from '../../core/services/theme.service';
             <div class="menu-title">{{ displayName() }}</div>
             <a
               *ngIf="!authService.isAuthenticated()"
-              [routerLink]="['/', tenantService.currentTenantSlug(), 'login']"
+              routerLink="/login"
               (click)="openMenu.set(null)"
               class="menu-item menu-link">
               Sign in / Register
@@ -127,7 +163,7 @@ import { ThemeService } from '../../core/services/theme.service';
               type="button"
               class="menu-item menu-btn"
               (click)="signOut()">
-              Sign out
+              {{ themeService.t('Sign out', 'साइन आउट') }}
             </button>
           </div>
         </div>
@@ -135,33 +171,24 @@ import { ThemeService } from '../../core/services/theme.service';
     </header>
   `,
   styles: [`
-    .topbar {
-      position: fixed;
-      top: 0;
-      left: 224px;
-      right: 0;
-      height: 64px;
-      background: color-mix(in srgb, var(--bg-surface, #FAF9F6) 86%, transparent);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border-color, #ECEAE4);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0 28px;
-      box-sizing: border-box;
-      z-index: 25;
-      transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    .topbar { position: fixed; top: 0; left: 224px; right: 0; height: 64px; background: color-mix(in srgb, var(--bg-surface, #FAF9F6) 86%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-color, #ECEAE4); display: flex; align-items: center; justify-content: space-between; padding: 0 28px; box-sizing: border-box; z-index: 25; transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .topbar.expanded { left: 0; padding-left: 64px; }
+    @media (max-width: 768px) {
+      .topbar, .topbar.expanded { left: 0 !important; padding: 0 12px 0 56px; }
+      .menu-toggle-btn { top: 15px; left: 12px; z-index: 50; }
+      .notices-menu, .prefs-menu { position: fixed !important; top: 64px !important; left: 12px !important; right: 12px !important; width: auto !important; min-width: 0 !important; max-height: calc(100vh - 80px) !important; }
     }
-    .topbar.expanded {
-      left: 0;
-      padding-left: 64px;
+    @media (max-width: 560px) {
+      .profile-info, .chevron, .prefs-label { display: none; }
+      .profile-trigger { padding: 4px !important; }
+      .topbar-actions { gap: 8px; }
     }
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
+    @media (max-width: 480px) {
+      .crumb-muted, .crumb-sep { display: none; }
+      .breadcrumb { min-width: 0; }
+      .crumb-active { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
     }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
     .menu-toggle-btn {
       position: fixed;
       top: 18px;
@@ -180,12 +207,12 @@ import { ThemeService } from '../../core/services/theme.service';
       transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.16s ease;
     }
     .menu-toggle-btn.on-sidebar {
-      background: rgba(255, 255, 255, 0.06);
-      border-color: rgba(255, 255, 255, 0.14);
-      color: #E2ECE7;
+      background: var(--sidebar-toggle-bg, rgba(255, 255, 255, 0.85));
+      border-color: var(--sidebar-border, #DFD9C9);
+      color: var(--sidebar-brand, #142B21);
     }
     .menu-toggle-btn.on-sidebar:hover {
-      background: rgba(255, 255, 255, 0.14);
+      background: var(--sidebar-hover-bg, rgba(46, 111, 82, 0.12));
     }
     .menu-toggle-btn:not(.on-sidebar):hover { background: var(--bg-hover, #F1EFE9); }
     .menu-svg {
@@ -239,55 +266,6 @@ import { ThemeService } from '../../core/services/theme.service';
     .ann-form input, .ann-form textarea { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; font-family: inherit; outline: none; }
     .ann-btn { background: linear-gradient(135deg, #255A42 0%, #173C2B 100%); color: #F5E6C8; border: 1px solid rgba(217, 179, 118, 0.3); border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .ann-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-    .theme-switch {
-      border: none;
-      background: transparent;
-      padding: 0;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-    }
-    .theme-track {
-      position: relative;
-      width: 52px;
-      height: 28px;
-      border-radius: 999px;
-      background: #E8E5DD;
-      border: 1px solid var(--border-color, #DCD8CE);
-      transition: background 0.3s ease, border-color 0.3s ease;
-      display: flex;
-      align-items: center;
-      padding: 2px;
-      box-sizing: border-box;
-    }
-    .theme-switch.dark .theme-track {
-      background: #1C2E26;
-      border-color: #2E4B3E;
-    }
-    .theme-thumb {
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: #FFFFFF;
-      color: #D97706;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
-      transform: translateX(0);
-      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s ease, color 0.3s ease;
-    }
-    .theme-switch.dark .theme-thumb {
-      transform: translateX(24px);
-      background: #0F1A15;
-      color: #D9F2B4;
-    }
-    .theme-switch:active .theme-thumb {
-      width: 26px;
-    }
-    .theme-switch.dark:active .theme-thumb {
-      transform: translateX(20px);
-    }
     .menu-anchor { position: relative; }
     .profile-trigger {
       display: flex;
@@ -465,7 +443,7 @@ export class TopbarComponent implements OnInit {
   @Input() pageTitle = 'Dashboard';
   @Input() sidebarOpen = true;
   @Output() toggleSidebar = new EventEmitter<void>();
-  readonly openMenu = signal<'profile' | 'notices' | null>(null);
+  readonly openMenu = signal<'profile' | 'notices' | 'prefs' | null>(null);
   readonly notices = signal<{ id: string; kind: string; message: string }[]>([]);
   readonly announcements = signal<{ id: string; title: string; body: string; createdByName: string }[]>([]);
   readonly postingAnn = signal(false);
@@ -488,12 +466,30 @@ export class TopbarComponent implements OnInit {
     }
   }
 
-  toggleMenu(menu: 'profile' | 'notices'): void {
+  toggleMenu(menu: 'profile' | 'notices' | 'prefs'): void {
     const next = this.openMenu() === menu ? null : menu;
     this.openMenu.set(next);
     if (next === 'notices') {
       this.loadNotifications();
     }
+  }
+
+  translateTitle(title: string): string {
+    if (this.themeService.lang() !== 'hi') return title;
+    const map: Record<string, string> = {
+      'Dashboard': 'डैशबोर्ड',
+      'Book catalogue': 'पुस्तक सूची',
+      'Members': 'सदस्य',
+      'My profile': 'मेरी प्रोफ़ाइल',
+      'Borrowing': 'उधार व वापसी',
+      'Holds': 'आरक्षण (होल्ड)',
+      'Fines': 'जुर्माना',
+      'Reports': 'रिपोर्ट',
+      'Audit log': 'ऑडिट लॉग',
+      'Borrowing policy': 'उधार नीति',
+      'Help center': 'सहायता केंद्र'
+    };
+    return map[title] ?? title;
   }
 
   postAnnouncement(): void {
@@ -552,10 +548,10 @@ export class TopbarComponent implements OnInit {
   signOut(): void {
     this.openMenu.set(null);
     this.authService.logout().subscribe({
-      next: () => this.router.navigate(['/', this.tenantService.currentTenantSlug(), 'login']),
+      next: () => this.router.navigate(['/login']),
       error: () => {
         this.authService.clearTokens();
-        this.router.navigate(['/', this.tenantService.currentTenantSlug(), 'login']);
+        this.router.navigate(['/login']);
       }
     });
   }

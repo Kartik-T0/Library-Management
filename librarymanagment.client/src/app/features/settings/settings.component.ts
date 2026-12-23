@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { SquashToggleComponent } from '../../shared/ui/squash-toggle.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { ThemeService } from '../../core/services/theme.service';
 
 interface CirculationPolicy {
   loanPeriodDays: number;
@@ -25,9 +26,9 @@ interface CirculationPolicy {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Tenant Admin</div>
-          <h1>Borrowing policy</h1>
-          <p class="subtitle">Configure borrowing periods, book limits, renewals, and grace periods for this library.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Tenant Admin', 'व्यवस्थापक') }}</div>
+          <h1>{{ themeService.t('Borrowing policy', 'उधार नीति') }}</h1>
+          <p class="subtitle">{{ themeService.t('Configure borrowing periods, book limits, renewals, and grace periods for this library.', 'इस पुस्तकालय के लिए उधार अवधि, सीमाएँ और नवीनीकरण नियम सेट करें।') }}</p>
         </div>
       </div>
 
@@ -37,23 +38,23 @@ interface CirculationPolicy {
       <form class="card" (ngSubmit)="savePolicy()" *ngIf="!loading(); else skel">
         <div class="grid-2">
           <label>
-            <span>Standard borrowing period (days)</span>
+            <span>{{ themeService.t('Standard borrowing period (days)', 'मानक उधार अवधि (दिन)') }}</span>
             <input type="number" min="1" max="365" [(ngModel)]="policy.loanPeriodDays" name="loanPeriodDays" required />
           </label>
           <label>
-            <span>Max books borrowed per member</span>
+            <span>{{ themeService.t('Max books borrowed per member', 'प्रति सदस्य अधिकतम पुस्तकें') }}</span>
             <input type="number" min="1" max="100" [(ngModel)]="policy.maxItemsPerMember" name="maxItemsPerMember" required />
           </label>
           <label>
-            <span>Max renewals per borrow (0 disables)</span>
+            <span>{{ themeService.t('Max renewals per borrow (0 disables)', 'अधिकतम नवीनीकरण (0 = बंद)') }}</span>
             <input type="number" min="0" max="20" [(ngModel)]="policy.maxRenewals" name="maxRenewals" required />
           </label>
           <label>
-            <span>Grace period before overdue (days)</span>
+            <span>{{ themeService.t('Grace period before overdue (days)', 'अतिदेय से पहले छूट अवधि (दिन)') }}</span>
             <input type="number" min="0" max="60" [(ngModel)]="policy.gracePeriodDays" name="gracePeriodDays" required />
           </label>
           <label>
-            <span>Fine block threshold (optional, Module 8)</span>
+            <span>{{ themeService.t('Fine block threshold (optional)', 'जुर्माना ब्लॉक सीमा (वैकल्पिक)') }}</span>
             <input type="number" min="0" step="0.5" [(ngModel)]="policy.fineBlockThreshold" name="fineBlockThreshold" placeholder="No limit" />
           </label>
         </div>
@@ -61,24 +62,24 @@ interface CirculationPolicy {
         <div class="toggles">
           <div class="toggle-row">
             <div>
-              <div class="t-title">Skip weekends on due dates</div>
-              <div class="t-sub">Count only Monday–Friday when calculating due dates.</div>
+              <div class="t-title">{{ themeService.t('Skip weekends on due dates', 'नियत तिथि में सप्ताहांत छोड़ें') }}</div>
+              <div class="t-sub">{{ themeService.t('Count only Monday–Friday when calculating due dates.', 'नियत तिथि गिनते समय केवल सोमवार–शुक्रवार गिनें।') }}</div>
             </div>
             <app-squash-toggle [checked]="policy.skipWeekends" (checkedChange)="policy.skipWeekends = $event" label="Skip weekends" />
           </div>
 
           <div class="toggle-row">
             <div>
-              <div class="t-title">Allow renewal when overdue</div>
-              <div class="t-sub">Let members renew borrowed books that are already past their due date + grace period.</div>
+              <div class="t-title">{{ themeService.t('Allow renewal when overdue', 'अतिदेय होने पर नवीनीकरण की अनुमति दें') }}</div>
+              <div class="t-sub">{{ themeService.t('Let members renew borrowed books that are already past their due date + grace period.', 'नियत तिथि बीतने के बाद भी सदस्यों को नवीनीकरण करने दें।') }}</div>
             </div>
             <app-squash-toggle [checked]="policy.allowRenewalWhenOverdue" (checkedChange)="policy.allowRenewalWhenOverdue = $event" label="Allow overdue renewal" />
           </div>
 
           <div class="toggle-row">
             <div>
-              <div class="t-title">Block renewal when item is held</div>
-              <div class="t-sub">Prevent renewal if another member has an active hold (enforced in Module 7).</div>
+              <div class="t-title">{{ themeService.t('Block renewal when item is held', 'आरक्षित होने पर नवीनीकरण रोकें') }}</div>
+              <div class="t-sub">{{ themeService.t('Prevent renewal if another member has an active hold.', 'यदि किसी अन्य सदस्य का आरक्षण सक्रिय है तो नवीनीकरण रोकें।') }}</div>
             </div>
             <app-squash-toggle [checked]="policy.blockRenewalWhenHeld" (checkedChange)="policy.blockRenewalWhenHeld = $event" label="Block renewal when held" />
           </div>
@@ -86,10 +87,10 @@ interface CirculationPolicy {
 
         <div class="actions">
           <button type="submit" appMagnetic class="save-btn" [disabled]="saving()">
-            {{ saving() ? 'Saving...' : 'Save policy' }}
+            {{ saving() ? themeService.t('Saving...', 'सहेजा जा रहा है...') : themeService.t('Save policy', 'नीति सहेजें') }}
           </button>
           <button type="button" class="reset-btn" [disabled]="saving()" (click)="resetDefaults()">
-            Reset to defaults
+            {{ themeService.t('Reset to defaults', 'डिफ़ॉल्ट रीसेट करें') }}
           </button>
           <span class="updated" *ngIf="policy.updatedAtUtc">Last updated: {{ policy.updatedAtUtc | date:'medium' }}</span>
         </div>
@@ -134,6 +135,14 @@ interface CirculationPolicy {
     .alert { padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-bottom: 14px; }
     .alert.error { background: #FCECE8; color: #B42318; }
     .alert.success { background: #E8F5EC; color: #1E6F43; }
+    @media (max-width: 640px) {
+      .toggle-row { align-items: flex-start; gap: 12px; }
+      .toggle-row > div:first-child { flex: 1; min-width: 0; }
+      .toggle-row app-squash-toggle { flex-shrink: 0; margin-top: 2px; }
+      .actions { flex-wrap: wrap; gap: 10px; }
+      .save-btn, .reset-btn { flex: 1; min-width: 140px; text-align: center; }
+      .updated { width: 100%; }
+    }
   `]
 })
 export class SettingsComponent implements OnInit {
@@ -154,7 +163,7 @@ export class SettingsComponent implements OnInit {
     updatedAtUtc: null
   };
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.http.get<CirculationPolicy>('/api/circulation/policy').subscribe({

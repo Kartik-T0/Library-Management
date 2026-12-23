@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
@@ -43,12 +44,12 @@ interface MemberOption {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Queue</div>
-          <h1>Holds &amp; reservations</h1>
-          <p class="subtitle">Place holds by book title or ISBN, track pickup windows, and manage queues.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Queue', 'कतार') }}</div>
+          <h1>{{ themeService.t('Holds & reservations', 'आरक्षण और होल्ड') }}</h1>
+          <p class="subtitle">{{ themeService.t('Place holds by book title or ISBN, track pickup windows, and manage queues.', 'शीर्षक या ISBN से आरक्षण करें और पिकअप समय ट्रैक करें।') }}</p>
         </div>
         <button type="button" appMagnetic class="add-btn" (click)="togglePlaceForm()">
-          {{ showPlace() ? 'Close' : '+ Place hold' }}
+          {{ showPlace() ? themeService.t('Close', 'बंद करें') : themeService.t('+ Place hold', '+ आरक्षण करें') }}
         </button>
       </div>
 
@@ -56,12 +57,12 @@ interface MemberOption {
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showPlace()" (ngSubmit)="placeHold()" class="card form-card">
-        <h3>Place a hold</h3>
+        <h3>{{ themeService.t('Place a hold', 'आरक्षण करें') }}</h3>
         <div class="grid-2">
           <label>
-            <span>Select book</span>
+            <span>{{ themeService.t('Select book', 'पुस्तक चुनें') }}</span>
             <select [(ngModel)]="selectedBookId" name="bid" required>
-              <option value="">Choose a book by title or ISBN...</option>
+              <option value="">{{ themeService.t('Choose a book by title or ISBN...', 'शीर्षक या ISBN से पुस्तक चुनें...') }}</option>
               <option *ngFor="let b of books()" [value]="b.id">
                 {{ b.title }} — {{ b.author }} (ISBN {{ b.isbn }})
               </option>
@@ -83,34 +84,34 @@ interface MemberOption {
       </form>
 
       <div class="card">
-        <h3 class="section-title">{{ authService.hasPermission('holds.manage') ? 'Active & past holds' : 'Your hold status' }}</h3>
+        <h3 class="section-title">{{ authService.hasPermission('holds.manage') ? themeService.t('Active & past holds', 'सक्रिय और पिछले आरक्षण') : themeService.t('Your hold status', 'आपके आरक्षण की स्थिति') }}</h3>
         <ng-container *ngIf="!loading(); else skel">
           <div class="empty-state" *ngIf="visibleHolds().length === 0">
             {{ authService.hasPermission('holds.manage')
-              ? 'No holds found.'
-              : 'You have no active holds right now. Click "+ Place hold" or choose a book below to place one.' }}
+              ? themeService.t('No holds found.', 'कोई आरक्षण नहीं मिला।')
+              : themeService.t('You have no active holds right now. Click "+ Place hold" or choose a book below to place one.', 'अभी कोई सक्रिय आरक्षण नहीं है।') }}
           </div>
-          <table class="holds-table" *ngIf="visibleHolds().length > 0">
+          <table class="holds-table resp-table" *ngIf="visibleHolds().length > 0">
             <thead>
               <tr>
-                <th>Book</th>
-                <th *ngIf="authService.hasPermission('holds.manage')">Member</th>
-                <th>Placed</th>
-                <th>Assigned Copy</th>
-                <th>Expires</th>
-                <th>Status</th>
+                <th>{{ themeService.t('Book', 'पुस्तक') }}</th>
+                <th *ngIf="authService.hasPermission('holds.manage')">{{ themeService.t('Member', 'सदस्य') }}</th>
+                <th>{{ themeService.t('Placed', 'तिथि') }}</th>
+                <th>{{ themeService.t('Assigned Copy', 'आवंटित प्रति') }}</th>
+                <th>{{ themeService.t('Expires', 'समाप्ति') }}</th>
+                <th>{{ themeService.t('Status', 'स्थिति') }}</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let h of visibleHolds()">
-                <td class="title">{{ h.bookTitle }}</td>
-                <td *ngIf="authService.hasPermission('holds.manage')">{{ h.memberName }}</td>
-                <td>{{ h.placedOnUtc | date:'mediumDate' }}</td>
-                <td class="mono">{{ h.assignedBarcode || '—' }}</td>
-                <td>{{ h.expiresOnUtc ? (h.expiresOnUtc | date:'mediumDate') : '—' }}</td>
-                <td><span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
-                <td class="actions">
+                <td data-label="Book" class="title">{{ h.bookTitle }}</td>
+                <td data-label="Member" *ngIf="authService.hasPermission('holds.manage')">{{ h.memberName }}</td>
+                <td data-label="Placed">{{ h.placedOnUtc | date:'mediumDate' }}</td>
+                <td data-label="Assigned copy" class="mono">{{ h.assignedBarcode || '—' }}</td>
+                <td data-label="Expires">{{ h.expiresOnUtc ? (h.expiresOnUtc | date:'mediumDate') : '—' }}</td>
+                <td data-label="Status"><span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
+                <td class="actions" [class.empty-actions]="h.status !== 'Waiting' && h.status !== 'ReadyForPickup'">
                   <app-hold-button
                     *ngIf="h.status === 'Waiting' || h.status === 'ReadyForPickup'"
                     label="Hold to cancel"
@@ -129,10 +130,10 @@ interface MemberOption {
 
       <div class="card">
         <div class="catalog-head">
-          <h3 class="section-title">All library books ({{ filteredBooks().length }})</h3>
-          <input class="inline-search" [(ngModel)]="bookFilter" placeholder="Filter by title or ISBN..." />
+          <h3 class="section-title">{{ themeService.t('All library books', 'सभी पुस्तकालय पुस्तकें') }} ({{ filteredBooks().length }})</h3>
+          <input class="inline-search" [(ngModel)]="bookFilter" [placeholder]="themeService.t('Filter by title or ISBN...', 'शीर्षक या ISBN से फ़िल्टर करें...')" />
         </div>
-        <table class="holds-table">
+        <table class="holds-table resp-table">
           <thead>
             <tr>
               <th>Title</th>
@@ -144,10 +145,10 @@ interface MemberOption {
           </thead>
           <tbody>
             <tr *ngFor="let b of filteredBooks()">
-              <td class="title">{{ b.title }}</td>
-              <td>{{ b.author }}</td>
-              <td class="mono">{{ b.isbn }}</td>
-              <td>{{ b.category }}</td>
+              <td data-label="Title" class="title">{{ b.title }}</td>
+              <td data-label="Author">{{ b.author }}</td>
+              <td data-label="ISBN" class="mono">{{ b.isbn }}</td>
+              <td data-label="Category">{{ b.category }}</td>
               <td class="actions">
                 <button type="button" class="mini-btn" (click)="quickSelectBook(b.id)">Place hold</button>
               </td>
@@ -195,6 +196,10 @@ interface MemberOption {
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
     .empty-state { padding: 18px 14px; text-align: center; color: #6E6C64; font-size: 13.5px; background: #FAF9F6; border: 1px dashed #E2DFD7; border-radius: 10px; }
+    @media (max-width: 720px) {
+      .catalog-head { flex-direction: column; align-items: stretch; gap: 10px; }
+      .inline-search { width: 100%; box-sizing: border-box; }
+    }
   `]
 })
 export class HoldsComponent implements OnInit {
@@ -228,7 +233,7 @@ export class HoldsComponent implements OnInit {
     );
   });
 
-  constructor(private http: HttpClient, public authService: AuthService) {}
+  constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.loadHolds();

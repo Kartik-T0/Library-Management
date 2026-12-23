@@ -54,6 +54,12 @@ export class AuthService {
     return typeof name === 'string' && name.trim().length > 0 ? name.trim() : null;
   });
 
+  readonly jwtTenantSubdomain = computed<string | null>(() => {
+    const p = this.jwtPayload();
+    const sub = p?.['tenant_subdomain'];
+    return typeof sub === 'string' && sub.trim().length > 0 ? sub.trim().toLowerCase() : null;
+  });
+
   readonly roleLabel = computed<string>(() => {
     if (!this.isAuthenticated()) return 'Not signed in';
     const p = this.jwtPayload();
@@ -140,8 +146,7 @@ export class AuthService {
     this.accessToken.set(null);
     this.currentUser.set(null);
     if (typeof window !== 'undefined' && !window.location.pathname.endsWith('/login')) {
-      const seg = window.location.pathname.split('/').filter(Boolean)[0] || 'central';
-      window.location.assign(`/${seg}/login`);
+      window.location.assign('/login');
     }
   }
 

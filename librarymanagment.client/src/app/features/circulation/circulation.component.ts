@@ -1,9 +1,10 @@
-import { AfterViewInit, Component, ElementRef, OnInit, QueryList, ViewChildren, computed, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, HostListener, OnInit, QueryList, ViewChildren, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { ThemeService } from '../../core/services/theme.service';
 
 interface LoanItem {
   id: string;
@@ -35,12 +36,12 @@ interface PagedLoans {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Borrowing</div>
-          <h1>Borrows &amp; returns</h1>
-          <p class="subtitle">Lend books to members, process renewals, and track overdue returns.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Borrowing', 'उधार व वापसी') }}</div>
+          <h1>{{ themeService.t('Borrows & returns', 'उधार और वापसी') }}</h1>
+          <p class="subtitle">{{ themeService.t('Lend books to members, process renewals, and track overdue returns.', 'सदस्यों को पुस्तकें दें, नवीनीकरण करें और बकाया वापसी ट्रैक करें।') }}</p>
         </div>
         <button type="button" appMagnetic class="add-btn" (click)="showIssue.set(!showIssue())">
-          {{ showIssue() ? 'Close' : '+ Borrow book' }}
+          {{ showIssue() ? themeService.t('Close', 'बंद करें') : themeService.t('+ Borrow book', '+ पुस्तक उधार दें') }}
         </button>
       </div>
 
@@ -48,7 +49,7 @@ interface PagedLoans {
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showIssue()" (ngSubmit)="issueLoan()" class="card form-card">
-        <h3>Borrow a book copy</h3>
+        <h3>{{ themeService.t('Borrow a book copy', 'पुस्तक की प्रति उधार दें') }}</h3>
         <div class="grid-2">
           <div class="ac-wrap">
             <label>
@@ -119,42 +120,43 @@ interface PagedLoans {
         </div>
 
         <div class="table-wrap" *ngIf="!loading(); else skel" [class.refreshing]="refreshing()">
-          <table class="loans-table">
+          <table class="loans-table resp-table">
           <thead>
             <tr>
-              <th>Book / Barcode</th>
-              <th>Member</th>
-              <th>Borrowed</th>
-              <th>Due date</th>
-              <th>Returned</th>
-              <th>Fine</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th>{{ themeService.t('Book / Barcode', 'पुस्तक / बारकोड') }}</th>
+              <th>{{ themeService.t('Member', 'सदस्य') }}</th>
+              <th>{{ themeService.t('Borrowed', 'उधार तिथि') }}</th>
+              <th>{{ themeService.t('Due date', 'नियत तिथि') }}</th>
+              <th>{{ themeService.t('Returned', 'वापसी तिथि') }}</th>
+              <th>{{ themeService.t('Fine', 'जुर्माना') }}</th>
+              <th>{{ themeService.t('Status', 'स्थिति') }}</th>
+              <th>{{ themeService.t('Actions', 'कार्रवाई') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let l of loans()" class="clickable-row" (click)="selectedLoan.set(l)">
-              <td>
-                <div class="title">{{ l.bookTitle }}</div>
-                <div class="sub mono">{{ l.barcode }}</div>
+              <td data-label="Book">
+                <div>
+                  <div class="title">{{ l.bookTitle }}</div>
+                  <div class="sub mono">{{ l.barcode }}</div>
+                </div>
               </td>
-              <td>{{ l.memberName }}</td>
-              <td>{{ l.issuedOnUtc | date:'mediumDate' }}</td>
-              <td>{{ l.dueOnUtc | date:'mediumDate' }}</td>
-              <td>{{ l.returnedOnUtc ? (l.returnedOnUtc | date:'mediumDate') : '—' }}</td>
-              <td>
+              <td data-label="Member">{{ l.memberName }}</td>
+              <td data-label="Borrowed">{{ l.issuedOnUtc | date:'mediumDate' }}</td>
+              <td data-label="Due date">{{ l.dueOnUtc | date:'mediumDate' }}</td>
+              <td data-label="Returned">{{ l.returnedOnUtc ? (l.returnedOnUtc | date:'mediumDate') : '—' }}</td>
+              <td data-label="Fine">
                 <span class="fine-badge" *ngIf="l.fineAccumulated > 0; else noFine">
                   {{ l.currency }} {{ l.fineAccumulated | number:'1.2-2' }}
                   <small>({{ l.overdueDays }}d)</small>
                 </span>
                 <ng-template #noFine><span class="sub">—</span></ng-template>
               </td>
-              <td><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status === 'Open' ? 'Borrowed' : l.status }}</span></td>
-              <td class="actions-cell" (click)="$event.stopPropagation()">
-                <div class="actions">
-                  <button *ngIf="l.status === 'Open'" type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
+              <td data-label="Status"><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status === 'Open' ? 'Borrowed' : l.status }}</span></td>
+              <td class="actions-cell" [class.empty-actions]="l.status !== 'Open'" (click)="$event.stopPropagation()">
+                <div class="actions" *ngIf="l.status === 'Open'">
+                  <button type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
                   <app-hold-button
-                    *ngIf="l.status === 'Open'"
                     label="Hold to return"
                     confirmedLabel="✓ Returned"
                     (confirmedAction)="returnLoan(l.id)" />
@@ -296,6 +298,11 @@ interface PagedLoans {
     .detail-label { font-size: 11.5px; color: var(--text-muted, #78766E); font-weight: 600; }
     .detail-value { font-size: 13.5px; font-weight: 600; color: var(--text-primary, #161614); }
     .fine-text { color: #B42318; }
+    @media (max-width: 720px) {
+      .tabs { display: flex; width: 100%; box-sizing: border-box; justify-content: space-between; }
+      .tabs button { flex: 1; padding: 6px 6px; font-size: 12px; white-space: nowrap; text-align: center; }
+      .actions { flex-wrap: wrap; }
+    }
   `]
 })
 export class CirculationComponent implements OnInit, AfterViewInit {
@@ -358,7 +365,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
 
   issueForm = { memberId: '', bookCopyId: '' };
 
-  constructor(private http: HttpClient) {}
+  constructor(private http: HttpClient, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.loadLoans(true);
@@ -459,6 +466,11 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     this.tab.set(next);
     this.updatePillPosition();
     this.loadLoans(false);
+  }
+
+  @HostListener('window:resize')
+  onWindowResize(): void {
+    this.updatePillPosition();
   }
 
   private updatePillPosition(): void {

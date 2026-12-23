@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 
 interface FineItem {
@@ -35,16 +36,16 @@ interface MemberOption {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Billing</div>
-          <h1>{{ authService.hasPermission('fines.manage') ? 'Fines & payments' : 'Your fines' }}</h1>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Billing', 'बिलिंग') }}</div>
+          <h1>{{ authService.hasPermission('fines.manage') ? themeService.t('Fines & payments', 'जुर्माना और भुगतान') : themeService.t('Your fines', 'आपका जुर्माना') }}</h1>
           <p class="subtitle">
             {{ authService.hasPermission('fines.manage')
-              ? 'Track overdue charges, record desk cash payments, and manage waivers (INR).'
-              : 'View your overdue charges and payment status (INR).' }}
+              ? themeService.t('Track overdue charges, record desk cash payments, and manage waivers (INR).', 'बकाया शुल्क, नकद भुगतान और छूट (INR) प्रबंधित करें।')
+              : themeService.t('View your overdue charges and payment status (INR).', 'अपना बकाया जुर्माना और भुगतान स्थिति देखें (INR)।') }}
           </p>
         </div>
         <button *ngIf="authService.hasPermission('fines.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
-          {{ showAdd() ? 'Close' : '+ Charge fine' }}
+          {{ showAdd() ? themeService.t('Close', 'बंद करें') : themeService.t('+ Charge fine', '+ जुर्माना लगाएं') }}
         </button>
       </div>
 
@@ -83,35 +84,37 @@ interface MemberOption {
       <div class="card">
         <ng-container *ngIf="!loading(); else skel">
           <div class="empty-state" *ngIf="fines().length === 0">
-            {{ authService.hasPermission('fines.manage') ? 'There are no fines recorded.' : 'There is no fine on your account.' }}
+            {{ authService.hasPermission('fines.manage') ? themeService.t('There are no fines recorded.', 'कोई जुर्माना दर्ज नहीं है।') : themeService.t('There is no fine on your account.', 'आपके खाते पर कोई जुर्माना नहीं है।') }}
           </div>
-          <table class="fines-table" *ngIf="fines().length > 0">
+          <table class="fines-table resp-table" *ngIf="fines().length > 0">
             <thead>
               <tr>
-                <th *ngIf="authService.hasPermission('fines.manage')">Member</th>
-                <th *ngIf="!authService.hasPermission('fines.manage')">Details</th>
-                <th>Reason</th>
-                <th>Total</th>
-                <th>Paid</th>
-                <th>Balance</th>
-                <th>Status</th>
-                <th class="actions-head" *ngIf="authService.hasPermission('fines.manage')">Actions</th>
+                <th *ngIf="authService.hasPermission('fines.manage')">{{ themeService.t('Member', 'सदस्य') }}</th>
+                <th *ngIf="!authService.hasPermission('fines.manage')">{{ themeService.t('Details', 'विवरण') }}</th>
+                <th>{{ themeService.t('Reason', 'कारण') }}</th>
+                <th>{{ themeService.t('Total', 'कुल') }}</th>
+                <th>{{ themeService.t('Paid', 'भुगतान') }}</th>
+                <th>{{ themeService.t('Balance', 'शेष') }}</th>
+                <th>{{ themeService.t('Status', 'स्थिति') }}</th>
+                <th class="actions-head" *ngIf="authService.hasPermission('fines.manage')">{{ themeService.t('Actions', 'कार्रवाई') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let f of fines()">
-                <td>
-                  <div class="name" *ngIf="authService.hasPermission('fines.manage')">{{ f.memberName }}</div>
-                  <div class="sub" *ngIf="f.notes">{{ f.notes }}</div>
-                  <div class="sub" *ngIf="f.waiverReason">Waiver: {{ f.waiverReason }}</div>
-                  <div class="sub" *ngIf="!authService.hasPermission('fines.manage') && !f.notes && !f.waiverReason">—</div>
+                <td [attr.data-label]="authService.hasPermission('fines.manage') ? 'Member' : 'Details'">
+                  <div>
+                    <div class="name" *ngIf="authService.hasPermission('fines.manage')">{{ f.memberName }}</div>
+                    <div class="sub" *ngIf="f.notes">{{ f.notes }}</div>
+                    <div class="sub" *ngIf="f.waiverReason">Waiver: {{ f.waiverReason }}</div>
+                    <div class="sub" *ngIf="!authService.hasPermission('fines.manage') && !f.notes && !f.waiverReason">—</div>
+                  </div>
                 </td>
-                <td>{{ f.reason }}</td>
-                <td>₹{{ f.amount | number:'1.2-2' }}</td>
-                <td>₹{{ f.paidAmount | number:'1.2-2' }}</td>
-                <td class="bold">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
-                <td><span class="pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
-                <td class="actions-cell" *ngIf="authService.hasPermission('fines.manage')">
+                <td data-label="Reason">{{ f.reason }}</td>
+                <td data-label="Total">₹{{ f.amount | number:'1.2-2' }}</td>
+                <td data-label="Paid">₹{{ f.paidAmount | number:'1.2-2' }}</td>
+                <td data-label="Balance" class="bold">₹{{ f.balanceRemaining | number:'1.2-2' }}</td>
+                <td data-label="Status"><span class="pill" [ngClass]="f.status.toLowerCase()">• {{ f.status }}</span></td>
+                <td class="actions-cell" *ngIf="authService.hasPermission('fines.manage')" [class.empty-actions]="f.status !== 'Unpaid' && f.status !== 'PartiallyPaid'">
                   <div class="actions" *ngIf="f.status === 'Unpaid' || f.status === 'PartiallyPaid'; else noActions">
                     <button type="button" class="mini-btn" (click)="payFine(f)">Pay</button>
                     <button type="button" class="mini-btn warn" (click)="waiveFine(f)">Waive</button>
@@ -176,7 +179,7 @@ export class FinesComponent implements OnInit {
 
   newFine = { memberId: '', type: 'lost', amount: 100, notes: '' };
 
-  constructor(private http: HttpClient, public authService: AuthService) {}
+  constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.loadFines();

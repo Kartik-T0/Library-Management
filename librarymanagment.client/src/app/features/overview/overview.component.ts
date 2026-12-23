@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 
 interface DecorBook {
@@ -23,9 +24,9 @@ interface DecorBook {
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Library workspace</div>
-          <h1>Library dashboard</h1>
-          <p class="subtitle">Your collection, community, and circulation at a glance.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Library workspace', 'पुस्तकालय कार्यक्षेत्र') }}</div>
+          <h1>{{ themeService.t('Library dashboard', 'पुस्तकालय डैशबोर्ड') }}</h1>
+          <p class="subtitle">{{ themeService.t('Your collection, community, and circulation at a glance.', 'आपका संग्रह, सदस्य और वितरण एक नज़र में।') }}</p>
         </div>
         <div class="date-pill">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -36,16 +37,16 @@ interface DecorBook {
       </div>
 
       <div class="alert error" *ngIf="memberSummary()?.status && memberSummary()!.status !== 'Active'"
-           style="padding:11px 14px;border-radius:10px;background:rgba(220,38,38,0.14);border:1px solid rgba(248,113,113,0.35);color:#FCA5A5;font-size:13.5px;font-weight:600;margin-bottom:16px;">
+           style="padding:11px 14px;border-radius:10px;background:#FCECE8;border:1px solid #F2C6BC;color:#B42318;font-size:13.5px;font-weight:600;margin-bottom:16px;">
         Your membership is currently {{ memberSummary()!.status }}. Borrowing and placing holds are disabled.
       </div>
 
       <section class="hero" appVelocityTilt [maxTilt]="3.5">
         <div class="hero-copy">
-          <div class="hero-eyebrow">✦ THE CIRCULATION DESK</div>
-          <h2>Good books. Great days.</h2>
+          <div class="hero-eyebrow">✦ {{ themeService.t('THE CIRCULATION DESK', 'वितरण डेस्क') }}</div>
+          <h2>{{ themeService.t('Good books. Great days.', 'अच्छी किताबें। बेहतरीन दिन।') }}</h2>
           <p>
-            Keep stories moving. Manage checkouts, track returns, and connect readers with their next favorite book.
+            {{ themeService.t('Keep stories moving. Manage checkouts, track returns, and connect readers with their next favorite book.', 'कहानियों को आगे बढ़ाएँ। उधार प्रबंधित करें, वापसी ट्रैक करें और पाठकों को उनकी अगली पसंदीदा किताब से जोड़ें।') }}
           </p>
         </div>
         <div class="hero-art" aria-hidden="true">
@@ -77,7 +78,7 @@ interface DecorBook {
         <section class="stats-grid handoff-in">
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Total books</span>
+              <span class="stat-label">{{ themeService.t('Total books', 'कुल पुस्तकें') }}</span>
               <span class="stat-icon green">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
@@ -85,12 +86,12 @@ interface DecorBook {
               </span>
             </div>
             <div class="stat-value">{{ dashboardCounts()?.totalBooks ?? 0 }}</div>
-            <div class="stat-sub">Titles in the catalogue ({{ dashboardCounts()?.totalCopies ?? 0 }} copies)</div>
+            <div class="stat-sub">{{ themeService.t('Titles in the catalogue', 'सूची में शीर्षक') }} ({{ dashboardCounts()?.totalCopies ?? 0 }} {{ themeService.t('copies', 'प्रतियाँ') }})</div>
           </div>
 
           <div class="stat-card" *ngIf="authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Library members</span>
+              <span class="stat-label">{{ themeService.t('Library members', 'पुस्तकालय सदस्य') }}</span>
               <span class="stat-icon purple">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
@@ -98,12 +99,12 @@ interface DecorBook {
               </span>
             </div>
             <div class="stat-value">{{ dashboardCounts()?.totalMembers ?? 0 }}</div>
-            <div class="stat-sub">Registered readers</div>
+            <div class="stat-sub">{{ themeService.t('Registered readers', 'पंजीकृत पाठक') }}</div>
           </div>
 
           <div class="stat-card" *ngIf="!authService.hasPermission('members.manage')" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Active holds</span>
+              <span class="stat-label">{{ themeService.t('Active holds', 'सक्रिय आरक्षण') }}</span>
               <span class="stat-icon purple">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
@@ -111,12 +112,12 @@ interface DecorBook {
               </span>
             </div>
             <div class="stat-value">{{ memberSummary()?.activeHoldsCount ?? 0 }}</div>
-            <div class="stat-sub">Books on hold</div>
+            <div class="stat-sub">{{ themeService.t('Books on hold', 'आरक्षित पुस्तकें') }}</div>
           </div>
 
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Active borrows</span>
+              <span class="stat-label">{{ themeService.t('Active borrows', 'सक्रिय उधार') }}</span>
               <span class="stat-icon blue">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
@@ -124,12 +125,12 @@ interface DecorBook {
               </span>
             </div>
             <div class="stat-value">{{ dashboardCounts()?.copiesOnLoan ?? memberSummary()?.activeBorrowsCount ?? 0 }}</div>
-            <div class="stat-sub">Books currently out</div>
+            <div class="stat-sub">{{ themeService.t('Books currently out', 'वर्तमान में उधार दी गई पुस्तकें') }}</div>
           </div>
 
           <div class="stat-card" appVelocityTilt [maxTilt]="4">
             <div class="stat-top">
-              <span class="stat-label">Overdue &amp; fines</span>
+              <span class="stat-label">{{ themeService.t('Overdue & fines', 'विलंबित व जुर्माना') }}</span>
               <span class="stat-icon amber">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
@@ -169,8 +170,8 @@ interface DecorBook {
                 <path d="M201 142 V72 Q201 52 180 52 H164" stroke="#D9B376" stroke-width="5" stroke-linecap="round"/>
                 <path d="M138 56 C142 38, 174 38, 178 56 Z" fill="#1E543D" stroke="#D9B376" stroke-width="1.5"/>
                 <ellipse cx="158" cy="57" rx="14" ry="3.5" fill="#F5E6C8"/>
-                <path d="M44 138 Q78 126 112 138 L112 152 Q78 142 44 152 Z" fill="#F4EFE4"/>
-                <path d="M112 138 Q146 126 180 138 L180 152 Q146 142 112 152 Z" fill="#EAE2D0"/>
+                <path d="M44 138 Q78 126 112 138 L112 152 Q78 142 44 152 Z" fill="#F4EFE4" stroke="#C59B57" stroke-width="1"/>
+                <path d="M112 138 Q146 126 180 138 L180 152 Q146 142 112 152 Z" fill="#EAE2D0" stroke="#C59B57" stroke-width="1"/>
                 <path d="M44 138 Q78 126 112 138" stroke="#C59B57" stroke-width="1.6"/>
                 <path d="M112 138 Q146 126 180 138" stroke="#C59B57" stroke-width="1.6"/>
                 <rect x="26" y="128" width="22" height="24" rx="4" fill="#2E6F52"/>
@@ -212,11 +213,11 @@ interface DecorBook {
           </div>
 
           <div class="quick-links">
-            <a *ngIf="authService.hasPermission('books.view')" [routerLink]="['/', tenantSlug, 'catalog']" class="q-pill">Catalogue</a>
-            <a *ngIf="authService.hasPermission('loans.issue')" [routerLink]="['/', tenantSlug, 'circulation']" class="q-pill">Borrowing</a>
-            <a *ngIf="authService.hasPermission('holds.place')" [routerLink]="['/', tenantSlug, 'holds']" class="q-pill">Holds</a>
-            <a *ngIf="authService.hasPermission('reports.view')" [routerLink]="['/', tenantSlug, 'reports']" class="q-pill">Reports</a>
-            <a *ngIf="authService.hasPermission('audit.view')" [routerLink]="['/', tenantSlug, 'audit']" class="q-pill">Audit log</a>
+            <a *ngIf="authService.hasPermission('books.view')" routerLink="/catalog" class="q-pill">{{ themeService.t('Catalogue', 'पुस्तक सूची') }}</a>
+            <a *ngIf="authService.hasPermission('loans.issue')" routerLink="/circulation" class="q-pill">{{ themeService.t('Borrowing', 'उधार व वापसी') }}</a>
+            <a *ngIf="authService.hasPermission('holds.place')" routerLink="/holds" class="q-pill">{{ themeService.t('Holds', 'आरक्षण') }}</a>
+            <a *ngIf="authService.hasPermission('reports.view')" routerLink="/reports" class="q-pill">{{ themeService.t('Reports', 'रिपोर्ट') }}</a>
+            <a *ngIf="authService.hasPermission('audit.view')" routerLink="/audit" class="q-pill">{{ themeService.t('Audit log', 'ऑडिट लॉग') }}</a>
           </div>
         </div>
       </section>
@@ -251,7 +252,7 @@ export class OverviewComponent implements OnInit {
     { title: 'Circe — Madeline Miller', genre: 'Myth', color: '#7D3C45', accent: '#F3C6B6', height: 122 },
     { title: 'Sapiens — Y.N. Harari', genre: 'History', color: '#8C6D32', accent: '#F5E6C8', height: 136 },
     { title: 'Norwegian Wood — Murakami', genre: 'Fiction', color: '#233D35', accent: '#D9B376', height: 114 },
-    { title: 'Atomic Habits — J. Clear', genre: 'Growth', color: '#4B5D4E', accent: '#E5C484', height: 124, tilt: -5 }
+    { title: 'Atomic Habits — J. Clear', genre: 'Growth', color: '#4B5D4E', accent: '#E5C484', height: 124, tilt: -6 }
   ];
 
   readonly dashboardCounts = signal<{
@@ -278,6 +279,7 @@ export class OverviewComponent implements OnInit {
 
   constructor(
     public authService: AuthService,
+    public themeService: ThemeService,
     private tenantService: TenantService,
     private http: HttpClient
   ) {}

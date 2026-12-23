@@ -9,6 +9,19 @@ namespace LibraryManagment.Server.Controllers;
 [Route("api/tenant")]
 public class TenantController(LibraryDbContext db, ITenantContext tenantContext) : ControllerBase
 {
+    [HttpGet("list")]
+    public async Task<IActionResult> ListActive(CancellationToken ct)
+    {
+        var tenants = await db.Tenants
+            .AsNoTracking()
+            .Where(t => t.IsActive)
+            .OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name, t.Subdomain })
+            .ToListAsync(ct);
+
+        return Ok(tenants);
+    }
+
     [HttpGet("current")]
     public async Task<IActionResult> GetCurrent(CancellationToken ct)
     {

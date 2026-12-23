@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using LibrarayManagment.Repository.Data;
 using LibrarayManagment.Repository.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -10,13 +11,58 @@ public class TenantResolutionMiddleware(RequestDelegate next)
     {
         var path = context.Request.Path;
 
-        if (path.StartsWithSegments("/health") || path.StartsWithSegments("/api/admin"))
+        // 1. Authenticated requests: resolve tenant directly from validated JWT claims
+        if (context.User.Identity?.IsAuthenticated == true)
         {
+            var tenantIdClaim = context.User.FindFirstValue("tenant_id");
+            if (Guid.TryParse(tenantIdClaim, out var tenantId))
+            {
+                var jwtSubdomain = context.User.FindFirstValue("tenant_subdomain");
+                if (string.IsNullOrWhiteSpace(jwtSubdomain))
+                {
+                    jwtSubdomain = await db.Tenants
+                        .AsNoTracking()
+                        .Where(t => t.Id == tenantId && t.IsActive)
+                        .Select(t => t.Subdomain)
+                        .FirstOrDefaultAsync(context.RequestAborted);
+                }
+
+                if (!string.IsNullOrWhiteSpace(jwtSubdomain))
+                {
+                    tenantContext.SetTenant(tenantId, jwtSubdomain);
+                    await next(context);
+                    return;
+                }
+            }
+        }
+
+        // 2. Non-API routes (SPA fallback/static) and public auth/health/admin endpoints bypass strict tenant requirement
+        var isPublicBypass =
+            !path.StartsWithSegments("/api") ||
+            path.StartsWithSegments("/health") ||
+            path.StartsWithSegments("/api/admin") ||
+            path.StartsWithSegments("/api/auth") ||
+            path.StartsWithSegments("/api/tenant/list");
+
+        var subdomain = ResolveSubdomain(context);
+        if (isPublicBypass)
+        {
+            if (!string.IsNullOrWhiteSpace(subdomain))
+            {
+                var optionalTenant = await db.Tenants
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.Subdomain == subdomain && t.IsActive, context.RequestAborted);
+                if (optionalTenant is not null)
+                {
+                    tenantContext.SetTenant(optionalTenant.Id, optionalTenant.Subdomain);
+                }
+            }
+
             await next(context);
             return;
         }
 
-        var subdomain = ResolveSubdomain(context);
+        // 3. Unauthenticated tenant-scoped API calls still require a valid host subdomain or X-Tenant header
         if (string.IsNullOrWhiteSpace(subdomain))
         {
             context.Response.StatusCode = StatusCodes.Status404NotFound;

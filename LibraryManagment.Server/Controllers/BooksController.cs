@@ -174,4 +174,14 @@ public class BooksController(IBookService bookService, IHttpClientFactory httpCl
             ? Ok(result.Data)
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
+
+    [Authorize(Policy = Permissions.BooksManage)]
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        var result = await bookService.DeleteAsync(id, ct);
+        return result.Succeeded
+            ? NoContent()
+            : StatusCode(result.StatusCode, new { error = result.Error });
+    }
 }

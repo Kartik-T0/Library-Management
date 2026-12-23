@@ -8,6 +8,17 @@ export class TenantInterceptor implements HttpInterceptor {
   constructor(private tenantService: TenantService) {}
 
   intercept(req: HttpRequest<unknown>, next: HttpHandler): Observable<HttpEvent<unknown>> {
+    if (
+      req.url.includes('/api/auth/login') ||
+      req.url.includes('/api/auth/refresh') ||
+      req.url.includes('/api/auth/logout') ||
+      req.url.includes('/api/auth/forgot-password') ||
+      req.url.includes('/api/auth/reset-password') ||
+      req.url.includes('/api/tenant/list')
+    ) {
+      return next.handle(req);
+    }
+
     const slug = this.tenantService.currentTenantSlug();
     if (!slug) {
       return next.handle(req);

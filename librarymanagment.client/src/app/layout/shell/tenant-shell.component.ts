@@ -1,6 +1,6 @@
 import { Component, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ActivatedRoute, NavigationEnd, Router, RouterModule } from '@angular/router';
+import { NavigationEnd, Router, RouterModule } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
@@ -16,6 +16,12 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
     <app-not-found *ngIf="tenantService.notFound(); else workspace" />
     <ng-template #workspace>
       <div class="shell" [class.sidebar-collapsed]="!sidebarOpen()">
+        <div
+          class="sidebar-backdrop"
+          *ngIf="sidebarOpen()"
+          (click)="sidebarOpen.set(false)"
+          aria-hidden="true">
+        </div>
         <app-sidebar [tenantSlug]="tenantSlug" [open]="sidebarOpen()" />
         <div class="main-area">
           <app-topbar
@@ -52,36 +58,59 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
     }
     .content {
       flex: 1;
+      min-width: 0;
+    }
+    .sidebar-backdrop {
+      display: none;
+    }
+    @media (max-width: 768px) {
+      .main-area {
+        margin-left: 0 !important;
+      }
+      .sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(8, 14, 11, 0.58);
+        backdrop-filter: blur(2px);
+        z-index: 40;
+      }
     }
   `]
 })
 export class TenantShellComponent implements OnInit {
   tenantSlug = 'central';
   pageTitle = 'Dashboard';
-  readonly sidebarOpen = signal(true);
+  readonly sidebarOpen = signal(typeof window !== 'undefined' ? window.innerWidth > 768 : true);
 
   constructor(
-    private route: ActivatedRoute,
     private router: Router,
     private authService: AuthService,
     public tenantService: TenantService
   ) {}
 
   ngOnInit(): void {
-    this.route.paramMap.subscribe((params) => {
-      const slug = params.get('tenant') ?? 'central';
-      this.tenantSlug = slug;
-      this.tenantService.setTenantSlug(slug);
-    });
+    const jwtSlug = this.authService.jwtTenantSubdomain();
+    if (jwtSlug) {
+      this.tenantSlug = jwtSlug;
+      this.tenantService.setTenantSlug(jwtSlug);
+    } else {
+      this.tenantService.loadCurrentTenant();
+    }
 
     this.updateTitle(this.router.url);
     this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
-      .subscribe((e) => this.updateTitle(e.urlAfterRedirects));
+      .subscribe((e) => {
+        this.updateTitle(e.urlAfterRedirects);
+        if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+          this.sidebarOpen.set(false);
+        }
+      });
   }
 
   private updateTitle(url: string): void {
-    const seg = url.split('?')[0].split('/').filter(Boolean)[1] ?? 'overview';
+    const seg = url.split('?')[0].split('/').filter(Boolean)[0] ?? 'overview';
     const map: Record<string, string> = {
       overview: 'Dashboard',
       catalog: 'Book catalogue',
@@ -89,6 +118,8 @@ export class TenantShellComponent implements OnInit {
       circulation: 'Borrowing',
       holds: 'Holds',
       fines: 'Fines',
+      reports: 'Reports',
+      audit: 'Audit log',
       settings: 'Borrowing policy',
       help: 'Help center'
     };

@@ -5,7 +5,9 @@ import { HttpClient } from '@angular/common/http';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 
 interface BookItem {
   id: string;
@@ -39,17 +41,17 @@ interface PagedBooks {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent],
+  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent, HoldButtonComponent],
   template: `
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Catalog</div>
-          <h1>Book catalogue</h1>
-          <p class="subtitle">Click any book to view its description, copies, and availability.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Catalog', 'सूची') }}</div>
+          <h1>{{ themeService.t('Book catalogue', 'पुस्तक सूची') }}</h1>
+          <p class="subtitle">{{ themeService.t('Click any book to view its description, copies, and availability.', 'विवरण, प्रतियाँ और उपलब्धता देखने के लिए किसी भी पुस्तक पर क्लिक करें।') }}</p>
         </div>
         <button *ngIf="authService.hasPermission('books.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
-          {{ showAdd() ? 'Close' : '+ Add book' }}
+          {{ showAdd() ? themeService.t('Close', 'बंद करें') : themeService.t('+ Add book', '+ पुस्तक जोड़ें') }}
         </button>
       </div>
 
@@ -57,42 +59,42 @@ interface PagedBooks {
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showAdd()" (ngSubmit)="createBook()" class="card form-card">
-        <h3>Add book to catalogue</h3>
+        <h3>{{ themeService.t('Add book to catalogue', 'सूची में पुस्तक जोड़ें') }}</h3>
         <div class="isbn-lookup-row">
           <label class="isbn-field">
-            <span>ISBN (10 or 13 digits)</span>
-            <input [(ngModel)]="newBook.isbn" (ngModelChange)="onIsbnChange($event)" name="isbn" required placeholder="978-0-13-468599-1" />
+            <span>{{ themeService.t('ISBN (optional — 10 or 13 digits)', 'ISBN (वैकल्पिक — 10 या 13 अंक)') }}</span>
+            <input [(ngModel)]="newBook.isbn" (ngModelChange)="onIsbnChange($event)" name="isbn" placeholder="978-0-13-468599-1" />
           </label>
           <button type="button" class="lookup-btn" [disabled]="lookingUp()" (click)="lookupIsbn()">
-            {{ lookingUp() ? 'Looking up...' : 'Fetch by ISBN' }}
+            {{ lookingUp() ? themeService.t('Looking up...', 'खोज रहे हैं...') : themeService.t('Fetch by ISBN', 'ISBN से खोजें') }}
           </button>
         </div>
         <div class="grid-2">
-          <label><span>Title</span><input [(ngModel)]="newBook.title" name="title" required /></label>
-          <label><span>Author</span><input [(ngModel)]="newBook.author" name="author" required /></label>
-          <label><span>Category</span>
+          <label><span>{{ themeService.t('Title', 'शीर्षक') }}</span><input [(ngModel)]="newBook.title" name="title" required /></label>
+          <label><span>{{ themeService.t('Author', 'लेखक') }}</span><input [(ngModel)]="newBook.author" name="author" required /></label>
+          <label><span>{{ themeService.t('Category', 'श्रेणी') }}</span>
             <app-pill-select
               [options]="categoryOptions"
               [value]="newBook.category"
               (valueChange)="newBook.category = $event"
               ariaLabel="Book category" />
           </label>
-          <label><span>Publisher</span><input [(ngModel)]="newBook.publisher" name="pub" /></label>
-          <label><span>Year</span><input type="number" [(ngModel)]="newBook.publicationYear" name="yr" /></label>
+          <label><span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span><input [(ngModel)]="newBook.publisher" name="pub" /></label>
+          <label><span>{{ themeService.t('Year', 'वर्ष') }}</span><input type="number" [(ngModel)]="newBook.publicationYear" name="yr" /></label>
         </div>
-        <button type="submit" class="save-btn">Save book</button>
+        <button type="submit" class="save-btn">{{ themeService.t('Save book', 'पुस्तक सहेजें') }}</button>
       </form>
 
       <div class="toolbar">
         <div class="search-box">
-          <input [(ngModel)]="search" (ngModelChange)="loadBooks(1)" placeholder="Search title, author, or ISBN..." />
+          <input [(ngModel)]="search" (ngModelChange)="loadBooks(1)" [placeholder]="themeService.t('Search title, author, or ISBN...', 'शीर्षक, लेखक या ISBN खोजें...')" />
         </div>
         <app-pill-select
           [options]="categoryFilterOptions"
           [value]="categoryFilter"
           (valueChange)="categoryFilter = $event; loadBooks(1)"
           ariaLabel="Filter by category" />
-        <span class="total">{{ totalCount() }} books</span>
+        <span class="total">{{ totalCount() }} {{ themeService.t('books', 'पुस्तकें') }}</span>
       </div>
 
       <div class="books-grid" *ngIf="!loading(); else skel">
@@ -102,13 +104,18 @@ interface PagedBooks {
           appVelocityTilt
           [maxTilt]="3"
           (click)="openBookDetail(b)">
-          <div class="cover-box">
+          <div class="cover-box" [class.fallback]="failedCovers().has(b.id)">
             <img
+              *ngIf="!failedCovers().has(b.id)"
               [src]="coverSrc(b)"
               [alt]="b.title"
               loading="lazy"
               decoding="async"
-              (error)="onImgError($event)" />
+              (error)="onImgError(b.id)" />
+            <div class="cover-fallback" *ngIf="failedCovers().has(b.id)">
+              <span class="fb-title">{{ b.title }}</span>
+              <span class="fb-author">{{ b.author }}</span>
+            </div>
           </div>
           <div class="book-body">
             <span class="cat-pill">{{ b.category }}</span>
@@ -129,7 +136,23 @@ interface PagedBooks {
       <div class="modal-backdrop" *ngIf="selectedBook()" (click)="closeDetail()">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <div class="modal-top">
-            <img class="modal-cover" [src]="coverSrc(selectedBook()!)" [alt]="selectedBook()!.title" (error)="onImgError($event)" />
+            <div class="modal-cover-wrap">
+              <div class="modal-cover" [class.fallback]="failedCovers().has(selectedBook()!.id)">
+                <img
+                  *ngIf="!failedCovers().has(selectedBook()!.id)"
+                  [src]="coverSrc(selectedBook()!)"
+                  [alt]="selectedBook()!.title"
+                  (error)="onImgError(selectedBook()!.id)" />
+                <div class="cover-fallback modal-fb" *ngIf="failedCovers().has(selectedBook()!.id)">
+                  <span class="fb-title">{{ selectedBook()!.title }}</span>
+                  <span class="fb-author">{{ selectedBook()!.author }}</span>
+                </div>
+              </div>
+              <label *ngIf="authService.hasPermission('books.manage')" class="upload-cover-btn">
+                <input type="file" accept="image/*" (change)="onCoverSelected($event, selectedBook()!.id)" hidden />
+                {{ uploadingCover() ? themeService.t('Uploading...', 'अपलोड हो रहा है...') : themeService.t('Upload cover', 'कवर अपलोड करें') }}
+              </label>
+            </div>
             <div class="modal-meta">
               <span class="cat-pill">{{ selectedBook()!.category }}</span>
               <h2>{{ selectedBook()!.title }}</h2>
@@ -160,6 +183,13 @@ interface PagedBooks {
             <ng-template #noCopies>
               <p class="muted">No physical copies registered yet.</p>
             </ng-template>
+          </div>
+
+          <div class="modal-footer" *ngIf="authService.hasPermission('books.manage')">
+            <app-hold-button
+              [label]="themeService.t('Hold to delete book', 'पुस्तक हटाने के लिए दबाए रखें')"
+              [confirmedLabel]="themeService.t('✓ Deleted', '✓ हटाया गया')"
+              (confirmedAction)="deleteBook(selectedBook()!.id)" />
           </div>
         </div>
       </div>
@@ -199,9 +229,38 @@ interface PagedBooks {
       display: flex; gap: 14px; align-items: flex-start; cursor: pointer;
     }
     .cover-box {
-      width: 64px; height: 92px; border-radius: 8px; background: #122B22;
+      width: 64px; height: 92px; border-radius: 8px; background: var(--bg-surface, #EAE6DC);
+      border: 1px solid var(--border-color, #E2DFD7);
       overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
     }
+    .cover-box.fallback, .modal-cover.fallback {
+      background: linear-gradient(145deg, #1E4D3A 0%, #122B22 100%);
+      border-color: rgba(217, 179, 118, 0.38);
+    }
+    .cover-fallback {
+      width: 100%; height: 100%; padding: 6px; box-sizing: border-box;
+      display: flex; flex-direction: column; justify-content: space-between;
+      border-left: 3px solid #D9B376; color: #F5E6C8; text-align: left;
+    }
+    .cover-fallback .fb-title {
+      font-size: 9.5px; font-weight: 700; line-height: 1.2;
+      display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .cover-fallback .fb-author {
+      font-size: 8px; color: #C7D8D0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cover-fallback.modal-fb { padding: 10px; }
+    .cover-fallback.modal-fb .fb-title { font-size: 12px; -webkit-line-clamp: 5; }
+    .cover-fallback.modal-fb .fb-author { font-size: 10px; }
+    .modal-cover-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; flex-shrink: 0; }
+    .modal-cover { width: 100px; height: 144px; border-radius: 10px; background: var(--bg-surface, #EAE6DC); border: 1px solid var(--border-color, #E2DFD7); overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    .modal-cover img { width: 100%; height: 100%; object-fit: cover; }
+    .upload-cover-btn {
+      font-size: 11.5px; font-weight: 600; color: var(--accent-emerald, #1E543D);
+      background: var(--bg-surface, #FAF9F6); border: 1px solid var(--border-color, #E2DFD7);
+      border-radius: 999px; padding: 4px 10px; cursor: pointer; text-align: center;
+    }
+    .upload-cover-btn:hover { border-color: #C59B57; }
     .cover-box img { width: 100%; height: 100%; object-fit: cover; }
     .book-body { min-width: 0; }
     .cat-pill { display: inline-block; font-size: 11px; font-weight: 600; color: #2E6F52; background: #E9F5E3; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px; }
@@ -223,7 +282,6 @@ interface PagedBooks {
       box-shadow: 0 24px 48px rgba(0,0,0,0.22);
     }
     .modal-top { display: flex; gap: 20px; align-items: flex-start; position: relative; }
-    .modal-cover { width: 100px; height: 144px; object-fit: cover; border-radius: 10px; background: #122B22; flex-shrink: 0; }
     .modal-meta { flex: 1; }
     .modal-meta h2 { margin: 4px 0 6px; font-size: 20px; }
     .desc { font-size: 13.5px; color: var(--text-muted, #5C5A52); line-height: 1.5; margin: 10px 0; }
@@ -233,6 +291,7 @@ interface PagedBooks {
     .copies-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .copies-table th { text-align: left; color: #78766E; padding: 6px; border-bottom: 1px solid #ECEAE4; }
     .copies-table td { padding: 8px 6px; border-bottom: 1px solid #F3F1EC; }
+    .modal-footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color, #ECEAE4); display: flex; justify-content: flex-end; }
     .mono { font-family: ui-monospace, monospace; }
     .status-pill { background: #E9F0FC; color: #2B59B5; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
   `]
@@ -259,21 +318,76 @@ export class CatalogComponent implements OnInit {
   newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Technology' };
   private lastLookedUpIsbn = '';
 
-  constructor(private http: HttpClient, public authService: AuthService) {}
+  constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
 
   ngOnInit(): void {
     this.loadBooks(1);
   }
 
+  readonly failedCovers = signal<Set<string>>(new Set());
+  readonly uploadingCover = signal(false);
+  private coverVersion = 0;
+
   coverSrc(book: BookItem): string {
-    return book.hasCover
-      ? `/api/books/${book.id}/cover`
-      : `https://covers.openlibrary.org/b/isbn/${book.isbn}-M.jpg?default=false`;
+    if (book.hasCover) {
+      return `/api/books/${book.id}/cover?v=${this.coverVersion}`;
+    }
+    const cleanIsbn = (book.isbn || '').replace(/[^0-9Xx]/g, '');
+    if (cleanIsbn.length !== 10 && cleanIsbn.length !== 13) {
+      return '';
+    }
+    return `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-M.jpg?default=false`;
   }
 
-  onImgError(event: Event): void {
-    const img = event.target as HTMLImageElement;
-    img.style.display = 'none';
+  onImgError(bookId: string): void {
+    this.failedCovers.update((set) => {
+      const next = new Set(set);
+      next.add(bookId);
+      return next;
+    });
+  }
+
+  deleteBook(bookId: string): void {
+    this.error.set(null);
+    this.http.delete(`/api/books/${bookId}`).subscribe({
+      next: () => {
+        this.selectedBook.set(null);
+        this.books.update((list) => list.filter((b) => b.id !== bookId));
+        this.totalCount.update((c) => Math.max(0, c - 1));
+        this.info.set(this.themeService.t('Book deleted.', 'पुस्तक हटा दी गई।'));
+      },
+      error: (err) => {
+        this.error.set(err?.error?.error || 'Could not delete book.');
+      }
+    });
+  }
+
+  onCoverSelected(event: Event, bookId: string): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.uploadingCover.set(true);
+    const form = new FormData();
+    form.append('file', file);
+    this.http.put(`/api/books/${bookId}/cover`, form).subscribe({
+      next: () => {
+        this.coverVersion++;
+        this.failedCovers.update((set) => {
+          const next = new Set(set);
+          next.delete(bookId);
+          return next;
+        });
+        this.selectedBook.update((b) => (b && b.id === bookId ? { ...b, hasCover: true } : b));
+        this.books.update((list) => list.map((b) => (b.id === bookId ? { ...b, hasCover: true } : b)));
+        this.uploadingCover.set(false);
+        input.value = '';
+      },
+      error: (err) => {
+        this.uploadingCover.set(false);
+        this.error.set(err?.error?.error || 'Could not upload cover.');
+        input.value = '';
+      }
+    });
   }
 
   formatCopyStatus(status: string): string {

@@ -34,19 +34,28 @@ public class AuthService(
 
     public async Task<AuthResult<AuthTokensResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
-        if (tenantContext.CurrentTenantId is not Guid tenantId)
+        var tenantId = tenantContext.CurrentTenantId
+            ?? await db.Tenants.AsNoTracking()
+                .Where(t => t.IsActive)
+                .OrderByDescending(t => t.Subdomain == "central")
+                .Select(t => (Guid?)t.Id)
+                .FirstOrDefaultAsync(ct);
+
+        if (tenantId is not Guid resolvedTenantId)
         {
             return AuthResult<AuthTokensResponse>.Fail("Tenant context is missing.", 400);
         }
 
         var trimmedEmail = request.Email.Trim();
         var normalizedEmail = trimmedEmail.ToUpperInvariant();
-        var existingUser = await db.Users.FirstOrDefaultAsync(
-            u => u.NormalizedEmail == normalizedEmail || u.NormalizedUserName == normalizedEmail, ct);
+        var existingUser = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(
+            u => u.TenantId == resolvedTenantId
+                 && (u.NormalizedEmail == normalizedEmail || u.NormalizedUserName == normalizedEmail), ct);
         if (existingUser is not null)
         {
-            var hasMember = await db.Members.AnyAsync(
-                m => m.UserId == existingUser.Id || m.Email.ToLower() == trimmedEmail.ToLower(), ct);
+            var hasMember = await db.Members.IgnoreQueryFilters().AnyAsync(
+                m => m.TenantId == resolvedTenantId
+                     && (m.UserId == existingUser.Id || m.Email.ToLower() == trimmedEmail.ToLower()), ct);
             var hasStaffRole = await (
                 from ur in db.UserRoles
                 join r in db.Roles on ur.RoleId equals r.Id
@@ -57,7 +66,7 @@ public class AuthService(
 
             if (!hasMember && !hasStaffRole)
             {
-                db.RefreshTokens.RemoveRange(db.RefreshTokens.Where(r => r.UserId == existingUser.Id));
+                db.RefreshTokens.RemoveRange(db.RefreshTokens.IgnoreQueryFilters().Where(r => r.UserId == existingUser.Id));
                 await db.SaveChangesAsync(ct);
                 db.Users.Remove(existingUser);
                 await db.SaveChangesAsync(ct);
@@ -67,7 +76,7 @@ public class AuthService(
         var user = new AppUser
         {
             Id = Guid.NewGuid(),
-            TenantId = tenantId,
+            TenantId = resolvedTenantId,
             UserName = trimmedEmail,
             Email = trimmedEmail,
             FirstName = CapitalizeName(request.FirstName),
@@ -85,10 +94,11 @@ public class AuthService(
 
         await userManager.AddToRoleAsync(user, RoleNames.Member);
 
-        var existingMember = await db.Members.FirstOrDefaultAsync(m => m.Email == user.Email, ct);
+        var existingMember = await db.Members.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(m => m.TenantId == resolvedTenantId && m.Email == user.Email, ct);
         if (existingMember is null)
         {
-            var nextSeq = await GetNextSequenceNumberAsync(ct);
+            var nextSeq = await GetNextSequenceNumberAsync(resolvedTenantId, ct);
             var now = DateTime.UtcNow;
             db.Members.Add(new Member
             {
@@ -121,44 +131,67 @@ public class AuthService(
 
     public async Task<AuthResult<AuthTokensResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
-        var user = await userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null)
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var candidates = await db.Users
+            .IgnoreQueryFilters()
+            .Where(u => u.NormalizedEmail == normalizedEmail)
+            .ToListAsync(ct);
+
+        if (candidates.Count == 0)
         {
             return AuthResult<AuthTokensResponse>.Fail("Invalid email or password.", 401);
         }
 
-        if (await userManager.IsLockedOutAsync(user))
+        AppUser? matchedUser = null;
+        var anyLockedOut = false;
+        foreach (var candidate in candidates)
         {
-            return AuthResult<AuthTokensResponse>.Fail("Account is locked due to repeated failed login attempts. Try again later.", 423);
-        }
-
-        var validPassword = await userManager.CheckPasswordAsync(user, request.Password);
-        if (!validPassword)
-        {
-            await userManager.AccessFailedAsync(user);
-            if (await userManager.IsLockedOutAsync(user))
+            if (await userManager.IsLockedOutAsync(candidate))
             {
-                return AuthResult<AuthTokensResponse>.Fail("Account is locked due to repeated failed login attempts. Try again later.", 423);
+                anyLockedOut = true;
+                continue;
             }
-            return AuthResult<AuthTokensResponse>.Fail("Invalid email or password.", 401);
+
+            if (await userManager.CheckPasswordAsync(candidate, request.Password))
+            {
+                matchedUser = candidate;
+                break;
+            }
+
+            await userManager.AccessFailedAsync(candidate);
+            if (await userManager.IsLockedOutAsync(candidate))
+            {
+                anyLockedOut = true;
+            }
         }
 
-        await userManager.ResetAccessFailedCountAsync(user);
-        var tokens = await IssueTokensAsync(user, ct);
+        if (matchedUser is null)
+        {
+            return anyLockedOut
+                ? AuthResult<AuthTokensResponse>.Fail("Account is locked due to repeated failed login attempts. Try again later.", 423)
+                : AuthResult<AuthTokensResponse>.Fail("Invalid email or password.", 401);
+        }
+
+        await userManager.ResetAccessFailedCountAsync(matchedUser);
+        var tokens = await IssueTokensAsync(matchedUser, ct);
         return AuthResult<AuthTokensResponse>.Ok(tokens);
     }
 
     public async Task<AuthResult<AuthTokensResponse>> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
     {
         var hash = HashToken(request.RefreshToken);
-        var stored = await db.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+        var stored = await db.RefreshTokens
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
 
         if (stored is null || !stored.IsActive)
         {
             return AuthResult<AuthTokensResponse>.Fail("Invalid or expired refresh token.", 401);
         }
 
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == stored.UserId, ct);
+        var user = await db.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.Id == stored.UserId, ct);
         if (user is null)
         {
             return AuthResult<AuthTokensResponse>.Fail("User not found.", 401);
@@ -187,7 +220,9 @@ public class AuthService(
     public async Task<AuthResult<bool>> LogoutAsync(LogoutRequest request, CancellationToken ct = default)
     {
         var hash = HashToken(request.RefreshToken);
-        var stored = await db.RefreshTokens.FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
+        var stored = await db.RefreshTokens
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(r => r.TokenHash == hash, ct);
         if (stored is not null && stored.RevokedAtUtc is null)
         {
             stored.RevokedAtUtc = DateTime.UtcNow;
@@ -199,7 +234,10 @@ public class AuthService(
 
     public async Task<AuthResult<string?>> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default)
     {
-        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var user = await db.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
         if (user is null)
         {
             return AuthResult<string?>.Ok(null);
@@ -211,7 +249,10 @@ public class AuthService(
 
     public async Task<AuthResult<bool>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default)
     {
-        var user = await userManager.FindByEmailAsync(request.Email.Trim());
+        var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        var user = await db.Users
+            .IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.NormalizedEmail == normalizedEmail, ct);
         if (user is null)
         {
             return AuthResult<bool>.Fail("Invalid password reset request.", 400);
@@ -249,13 +290,23 @@ public class AuthService(
     private async Task<(string Token, DateTime ExpiresAtUtc)> GenerateJwtAsync(AppUser user)
     {
         var roles = await userManager.GetRolesAsync(user);
+        var subdomain = tenantContext.TenantSubdomain;
+        if (string.IsNullOrWhiteSpace(subdomain))
+        {
+            subdomain = await db.Tenants
+                .AsNoTracking()
+                .Where(t => t.Id == user.TenantId)
+                .Select(t => t.Subdomain)
+                .FirstOrDefaultAsync() ?? string.Empty;
+        }
+
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
             new("name", $"{user.FirstName} {user.LastName}".Trim()),
             new("tenant_id", user.TenantId.ToString()),
-            new("tenant_subdomain", tenantContext.TenantSubdomain ?? string.Empty)
+            new("tenant_subdomain", subdomain)
         };
 
         foreach (var role in roles)
@@ -289,10 +340,12 @@ public class AuthService(
         return (raw, HashToken(raw), DateTime.UtcNow.AddDays(_jwt.RefreshTokenDays));
     }
 
-    private async Task<int> GetNextSequenceNumberAsync(CancellationToken ct)
+    private async Task<int> GetNextSequenceNumberAsync(Guid tenantId, CancellationToken ct)
     {
         var ids = await db.Members
+            .IgnoreQueryFilters()
             .AsNoTracking()
+            .Where(m => m.TenantId == tenantId)
             .Select(m => m.MembershipId)
             .ToListAsync(ct);
 

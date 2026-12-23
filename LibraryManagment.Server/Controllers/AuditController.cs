@@ -72,6 +72,15 @@ public class AuditController(IAuditQueryService auditQueryService) : ControllerB
             : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
+    [HttpGet("options")]
+    public async Task<IActionResult> GetOptions(CancellationToken ct)
+    {
+        var result = await auditQueryService.GetFilterOptionsAsync(ct);
+        return result.Succeeded
+            ? Ok(result.Data)
+            : Problem(detail: result.Error, statusCode: result.StatusCode);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id, CancellationToken ct)
     {

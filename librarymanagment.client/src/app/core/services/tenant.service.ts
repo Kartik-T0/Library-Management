@@ -10,19 +10,35 @@ export interface TenantInfo {
   themeColor: string;
 }
 
+export interface PublicTenantOption {
+  id: string;
+  name: string;
+  subdomain: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class TenantService {
   readonly currentTenantSlug = signal<string>('central');
   readonly tenant = signal<TenantInfo | null>(null);
+  readonly availableTenants = signal<PublicTenantOption[]>([]);
   readonly notFound = signal<boolean>(false);
 
   constructor(private http: HttpClient) {}
 
-  setTenantSlug(slug: string): void {
+  setTenantSlug(slug: string, fetchDetails = true): void {
     const normalized = slug.trim().toLowerCase();
     if (!normalized) return;
     this.currentTenantSlug.set(normalized);
-    this.loadCurrentTenant();
+    if (fetchDetails) {
+      this.loadCurrentTenant();
+    }
+  }
+
+  loadPublicTenants(): void {
+    this.http.get<PublicTenantOption[]>('/api/tenant/list').subscribe({
+      next: (list) => this.availableTenants.set(list),
+      error: () => {}
+    });
   }
 
   loadCurrentTenant(): void {
@@ -32,6 +48,9 @@ export class TenantService {
       .pipe(
         tap((info) => {
           this.tenant.set(info);
+          if (info.subdomain) {
+            this.currentTenantSlug.set(info.subdomain.toLowerCase());
+          }
           if (info.themeColor) {
             document.documentElement.style.setProperty('--tenant-accent', info.themeColor);
           }

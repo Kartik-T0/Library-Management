@@ -5,6 +5,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { VelocityTiltDirective } from '../../shared/ui/velocity-tilt.directive';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { ThemeService } from '../../core/services/theme.service';
 
 interface DashboardCounts {
   totalBooks: number;
@@ -54,21 +55,24 @@ interface PieSlice {
   value: number;
   percent: number;
   color: string;
-  dashArray: string;
-  dashOffset: number;
+  path: string;
+  tx: string;
+  ty: string;
+  startAngle: number;
+  endAngle: number;
 }
 
 const PIE_COLORS = [
-  '#122B22',
-  '#2E6F52',
-  '#6F9F7D',
-  '#A5C98E',
-  '#D48D52',
-  '#B9733C',
-  '#4F46E5',
-  '#0EA5E9',
-  '#D97706',
-  '#64748B'
+  '#1B4D38',
+  '#2D6F52',
+  '#C89B54',
+  '#4C8E6D',
+  '#DFB874',
+  '#7AB08E',
+  '#B87344',
+  '#9EC89A',
+  '#8C5E3C',
+  '#5A7D6C'
 ];
 
 @Component({
@@ -79,9 +83,9 @@ const PIE_COLORS = [
     <div class="page">
       <div class="page-header">
         <div>
-          <div class="eyebrow"><span class="dot"></span> Analytics &amp; exports</div>
-          <h1>Staff reports</h1>
-          <p class="subtitle">Live tenant metrics in IST with histogram, pie chart, and CSV export support.</p>
+          <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Analytics & exports', 'विश्लेषण और निर्यात') }}</div>
+          <h1>{{ themeService.t('Staff reports', 'कर्मचारी रिपोर्ट') }}</h1>
+          <p class="subtitle">{{ themeService.t('Live tenant metrics in IST with histogram, pie chart, and CSV export support.', 'IST में लाइव आंकड़े, चार्ट और CSV निर्यात।') }}</p>
         </div>
         <div class="header-controls">
           <div class="sliding-switch" role="tablist" aria-label="Time range">
@@ -89,12 +93,12 @@ const PIE_COLORS = [
               class="switch-thumb"
               [style.transform]="'translateX(' + (activePreset() === '1m' ? 0 : activePreset() === '6m' ? 100 : 200) + '%)'">
             </span>
-            <button type="button" class="switch-opt" [class.active]="activePreset() === '1m'" (click)="applyPreset('1m')">Monthly</button>
-            <button type="button" class="switch-opt" [class.active]="activePreset() === '6m'" (click)="applyPreset('6m')">6 Months</button>
-            <button type="button" class="switch-opt" [class.active]="activePreset() === '1y'" (click)="applyPreset('1y')">Yearly</button>
+            <button type="button" class="switch-opt" [class.active]="activePreset() === '1m'" (click)="applyPreset('1m')">{{ themeService.t('Monthly', 'मासिक') }}</button>
+            <button type="button" class="switch-opt" [class.active]="activePreset() === '6m'" (click)="applyPreset('6m')">{{ themeService.t('6 Months', '6 माह') }}</button>
+            <button type="button" class="switch-opt" [class.active]="activePreset() === '1y'" (click)="applyPreset('1y')">{{ themeService.t('Yearly', 'वार्षिक') }}</button>
           </div>
           <button type="button" appMagnetic class="primary-btn" (click)="loadAll()">
-            Refresh
+            {{ themeService.t('Refresh', 'रीफ़्रेश करें') }}
           </button>
         </div>
       </div>
@@ -104,29 +108,29 @@ const PIE_COLORS = [
       <!-- KPI Summary -->
       <section class="stats-grid" *ngIf="counts() as c">
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">Total books</div>
+          <div class="stat-label">{{ themeService.t('Total books', 'कुल पुस्तकें') }}</div>
           <div class="stat-value">{{ c.totalBooks }}</div>
-          <div class="stat-sub">Titles in catalogue</div>
+          <div class="stat-sub">{{ themeService.t('Titles in catalogue', 'सूची में शीर्षक') }}</div>
         </div>
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">Total copies</div>
+          <div class="stat-label">{{ themeService.t('Total copies', 'कुल प्रतियाँ') }}</div>
           <div class="stat-value">{{ c.totalCopies }}</div>
-          <div class="stat-sub">Excluding lost copies</div>
+          <div class="stat-sub">{{ themeService.t('Excluding lost copies', 'खोई हुई प्रतियाँ छोड़कर') }}</div>
         </div>
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">Copies on loan</div>
+          <div class="stat-label">{{ themeService.t('Copies on loan', 'उधार दी गई प्रतियाँ') }}</div>
           <div class="stat-value">{{ c.copiesOnLoan }}</div>
-          <div class="stat-sub">{{ c.overdueBorrows }} overdue now</div>
+          <div class="stat-sub">{{ c.overdueBorrows }} {{ themeService.t('overdue now', 'अतिदेय') }}</div>
         </div>
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">Members</div>
+          <div class="stat-label">{{ themeService.t('Members', 'सदस्य') }}</div>
           <div class="stat-value">{{ c.totalMembers }}</div>
-          <div class="stat-sub">All active &amp; inactive</div>
+          <div class="stat-sub">{{ themeService.t('All active & inactive', 'सभी सक्रिय और निष्क्रिय') }}</div>
         </div>
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">Unpaid fines</div>
+          <div class="stat-label">{{ themeService.t('Unpaid fines', 'अवैतनिक जुर्माना') }}</div>
           <div class="stat-value">₹{{ c.unpaidFinesTotalAmount | number:'1.2-2' }}</div>
-          <div class="stat-sub">{{ c.unpaidFinesCount }} open fine(s)</div>
+          <div class="stat-sub">{{ c.unpaidFinesCount }} {{ themeService.t('open fine(s)', 'बकाया जुर्माना') }}</div>
         </div>
       </section>
 
@@ -135,14 +139,14 @@ const PIE_COLORS = [
         <section class="card chart-card">
           <div class="card-head">
             <div>
-              <h3>Borrows ({{ granularityLabel() }})</h3>
-              <p class="muted">Loans issued per {{ granularityUnit() }} · Total {{ totalBorrows() }}</p>
+              <h3>{{ themeService.t('Borrows', 'उधार') }} ({{ granularityLabel() }})</h3>
+              <p class="muted">{{ themeService.t('Loans issued per', 'प्रति') }} {{ granularityUnit() }} · {{ themeService.t('Total', 'कुल') }} {{ totalBorrows() }}</p>
             </div>
             <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/borrows-per-month', 'borrows-per-month.csv', true, false)">
-              Export CSV
+              {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
             </button>
           </div>
-          <div class="empty-state" *ngIf="borrowsPerMonth().length === 0">No borrows in this date range.</div>
+          <div class="empty-state" *ngIf="borrowsPerMonth().length === 0">{{ themeService.t('No borrows in this date range.', 'इस अवधि में कोई उधार नहीं है।') }}</div>
           <div class="hist-shell" *ngIf="borrowsPerMonth().length > 0">
             <div class="y-axis">
               <span>{{ maxBorrows() }}</span>
@@ -174,8 +178,8 @@ const PIE_COLORS = [
         <section class="card chart-card">
           <div class="card-head">
             <div>
-              <h3>Most-borrowed titles (Top 10)</h3>
-              <p class="muted">Share of borrows ({{ periodLabel() }})</p>
+              <h3>{{ themeService.t('Most-borrowed titles (Top 10)', 'सबसे अधिक उधार ली गई पुस्तकें (शीर्ष 10)') }}</h3>
+              <p class="muted">{{ themeService.t('Share of borrows', 'उधार का हिस्सा') }} ({{ periodLabel() }})</p>
             </div>
             <div class="head-actions">
               <app-pill-select
@@ -184,35 +188,55 @@ const PIE_COLORS = [
                 (valueChange)="category = $event; loadMostBorrowed()"
                 ariaLabel="Filter by genre" />
               <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/most-borrowed', 'most-borrowed-titles.csv', true, true)">
-                Export CSV
+                {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
               </button>
             </div>
           </div>
-          <div class="empty-state" *ngIf="mostBorrowed().length === 0">No borrows found for this period.</div>
+          <div class="empty-state" *ngIf="mostBorrowed().length === 0">{{ themeService.t('No borrows found for this period.', 'इस अवधि में कोई उधार नहीं मिला।') }}</div>
           <div class="pie-wrap" *ngIf="mostBorrowed().length > 0">
-            <svg class="pie-svg" viewBox="0 0 120 120" aria-label="Most borrowed titles pie chart">
-              <circle cx="60" cy="60" r="44" fill="none" stroke="#ECEAE4" stroke-width="22"></circle>
-              <circle
-                *ngFor="let s of mostBorrowedSlices()"
-                cx="60"
-                cy="60"
-                r="44"
-                fill="none"
-                [attr.stroke]="s.color"
-                stroke-width="22"
-                [attr.stroke-dasharray]="s.dashArray"
-                [attr.stroke-dashoffset]="s.dashOffset"
-                transform="rotate(-90 60 60)">
-                <title>{{ s.label }}: {{ s.value }} ({{ s.percent | number:'1.0-1' }}%)</title>
-              </circle>
-              <text x="60" y="57" text-anchor="middle" class="pie-center-num">{{ totalMostBorrowed() }}</text>
-              <text x="60" y="71" text-anchor="middle" class="pie-center-sub">borrows</text>
-            </svg>
-            <ul class="pie-legend">
-              <li *ngFor="let s of mostBorrowedSlices()">
-                <span class="swatch" [style.background]="s.color"></span>
-                <span class="leg-label" [title]="s.label">{{ s.label }}</span>
-                <span class="leg-val">{{ s.value }}</span>
+            <div class="pie-stage">
+              <svg
+                class="pie-svg"
+                [class.has-hover]="hoveredMostBorrowedIdx() !== null"
+                viewBox="0 0 156 156"
+                aria-label="Most borrowed titles pie chart"
+                (mousemove)="onPiePointerMove($event, mostBorrowedSlices(), hoveredMostBorrowedIdx)"
+                (mouseleave)="hoveredMostBorrowedIdx.set(null)">
+                <circle class="pie-ring-bg" cx="78" cy="78" r="42.5"></circle>
+                <path
+                  *ngFor="let s of mostBorrowedSlices(); let i = index"
+                  class="pie-slice"
+                  [class.active]="hoveredMostBorrowedIdx() === i"
+                  [attr.d]="s.path"
+                  [attr.fill]="s.color"
+                  [style.--tx]="s.tx"
+                  [style.--ty]="s.ty">
+                </path>
+                <circle class="pie-inner-well" cx="78" cy="78" r="28"></circle>
+                <ng-container *ngIf="hoveredMostBorrowedSlice() as hs; else mbTotal">
+                  <text x="78" y="73" text-anchor="middle" class="pie-center-num active">{{ hs.value }}</text>
+                  <text x="78" y="86" text-anchor="middle" class="pie-center-pct">{{ hs.percent | number:'1.0-1' }}%</text>
+                </ng-container>
+                <ng-template #mbTotal>
+                  <text x="78" y="75" text-anchor="middle" class="pie-center-num">{{ totalMostBorrowed() }}</text>
+                  <text x="78" y="89" text-anchor="middle" class="pie-center-sub">{{ themeService.t('borrows', 'उधार') }}</text>
+                </ng-template>
+              </svg>
+            </div>
+            <ul
+              class="pie-legend"
+              [class.has-hover]="hoveredMostBorrowedIdx() !== null"
+              (mouseleave)="hoveredMostBorrowedIdx.set(null)">
+              <li
+                *ngFor="let s of mostBorrowedSlices(); let i = index"
+                [class.active]="hoveredMostBorrowedIdx() === i"
+                (mouseenter)="hoveredMostBorrowedIdx.set(i)">
+                <div class="leg-pill">
+                  <span class="swatch" [style.background]="s.color"></span>
+                  <span class="leg-label" [title]="s.label">{{ s.label }}</span>
+                  <span class="leg-pct">{{ s.percent | number:'1.0-0' }}%</span>
+                  <span class="leg-val">{{ s.value }}</span>
+                </div>
               </li>
             </ul>
           </div>
@@ -224,14 +248,14 @@ const PIE_COLORS = [
         <section class="card chart-card">
           <div class="card-head">
             <div>
-              <h3>Fines collected ({{ granularityLabel() }})</h3>
-              <p class="muted">Total paid (₹) per {{ granularityUnit() }} · Total ₹{{ totalFinesAmount() | number:'1.0-0' }}</p>
+              <h3>{{ themeService.t('Fines collected', 'एकत्रित जुर्माना') }} ({{ granularityLabel() }})</h3>
+              <p class="muted">{{ themeService.t('Total paid (₹) per', 'कुल भुगतान (₹) प्रति') }} {{ granularityUnit() }} · {{ themeService.t('Total', 'कुल') }} ₹{{ totalFinesAmount() | number:'1.0-0' }}</p>
             </div>
             <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/fines-collected-per-month', 'fines-collected-per-month.csv', false, false)">
-              Export CSV
+              {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
             </button>
           </div>
-          <div class="empty-state" *ngIf="finesPerMonth().length === 0">No collected fines in this date range.</div>
+          <div class="empty-state" *ngIf="finesPerMonth().length === 0">{{ themeService.t('No collected fines in this date range.', 'इस अवधि में कोई जुर्माना एकत्र नहीं हुआ।') }}</div>
           <div class="hist-shell" *ngIf="finesPerMonth().length > 0">
             <div class="y-axis">
               <span>₹{{ maxFines() | number:'1.0-0' }}</span>
@@ -263,14 +287,14 @@ const PIE_COLORS = [
         <section class="card chart-card">
           <div class="card-head">
             <div>
-              <h3>New members ({{ granularityLabel() }})</h3>
-              <p class="muted">Registrations per {{ granularityUnit() }} · Total {{ totalNewMembers() }}</p>
+              <h3>{{ themeService.t('New members', 'नए सदस्य') }} ({{ granularityLabel() }})</h3>
+              <p class="muted">{{ themeService.t('Registrations per', 'पंजीकरण प्रति') }} {{ granularityUnit() }} · {{ themeService.t('Total', 'कुल') }} {{ totalNewMembers() }}</p>
             </div>
             <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/new-members-per-month', 'new-members-per-month.csv', false, false)">
-              Export CSV
+              {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
             </button>
           </div>
-          <div class="empty-state" *ngIf="newMembersPerMonth().length === 0">No new members in this date range.</div>
+          <div class="empty-state" *ngIf="newMembersPerMonth().length === 0">{{ themeService.t('No new members in this date range.', 'इस अवधि में कोई नया सदस्य नहीं जुड़ा।') }}</div>
           <div class="hist-shell" *ngIf="newMembersPerMonth().length > 0">
             <div class="y-axis">
               <span>{{ maxMembers() }}</span>
@@ -305,34 +329,54 @@ const PIE_COLORS = [
         <section class="card chart-card" *ngIf="counts()">
           <div class="card-head">
             <div>
-              <h3>Collection circulation mix</h3>
-              <p class="muted">Available vs. on loan vs. overdue</p>
+              <h3>{{ themeService.t('Collection circulation mix', 'संग्रह परिसंचरण विवरण') }}</h3>
+              <p class="muted">{{ themeService.t('Available vs. on loan vs. overdue', 'उपलब्ध बनाम उधार बनाम अतिदेय') }}</p>
             </div>
           </div>
           <div class="pie-wrap">
-            <svg class="pie-svg" viewBox="0 0 120 120" aria-label="Collection circulation pie chart">
-              <circle cx="60" cy="60" r="44" fill="none" stroke="#ECEAE4" stroke-width="22"></circle>
-              <circle
-                *ngFor="let s of circulationSlices()"
-                cx="60"
-                cy="60"
-                r="44"
-                fill="none"
-                [attr.stroke]="s.color"
-                stroke-width="22"
-                [attr.stroke-dasharray]="s.dashArray"
-                [attr.stroke-dashoffset]="s.dashOffset"
-                transform="rotate(-90 60 60)">
-                <title>{{ s.label }}: {{ s.value }} ({{ s.percent | number:'1.0-1' }}%)</title>
-              </circle>
-              <text x="60" y="57" text-anchor="middle" class="pie-center-num">{{ counts()!.totalCopies }}</text>
-              <text x="60" y="71" text-anchor="middle" class="pie-center-sub">copies</text>
-            </svg>
-            <ul class="pie-legend">
-              <li *ngFor="let s of circulationSlices()">
-                <span class="swatch" [style.background]="s.color"></span>
-                <span class="leg-label">{{ s.label }}</span>
-                <span class="leg-val">{{ s.value }}</span>
+            <div class="pie-stage">
+              <svg
+                class="pie-svg"
+                [class.has-hover]="hoveredCircIdx() !== null"
+                viewBox="0 0 156 156"
+                aria-label="Collection circulation pie chart"
+                (mousemove)="onPiePointerMove($event, circulationSlices(), hoveredCircIdx)"
+                (mouseleave)="hoveredCircIdx.set(null)">
+                <circle class="pie-ring-bg" cx="78" cy="78" r="42.5"></circle>
+                <path
+                  *ngFor="let s of circulationSlices(); let i = index"
+                  class="pie-slice"
+                  [class.active]="hoveredCircIdx() === i"
+                  [attr.d]="s.path"
+                  [attr.fill]="s.color"
+                  [style.--tx]="s.tx"
+                  [style.--ty]="s.ty">
+                </path>
+                <circle class="pie-inner-well" cx="78" cy="78" r="28"></circle>
+                <ng-container *ngIf="hoveredCircSlice() as cs; else circTotal">
+                  <text x="78" y="73" text-anchor="middle" class="pie-center-num active">{{ cs.value }}</text>
+                  <text x="78" y="86" text-anchor="middle" class="pie-center-pct">{{ cs.percent | number:'1.0-1' }}%</text>
+                </ng-container>
+                <ng-template #circTotal>
+                  <text x="78" y="75" text-anchor="middle" class="pie-center-num">{{ counts()!.totalCopies }}</text>
+                  <text x="78" y="89" text-anchor="middle" class="pie-center-sub">{{ themeService.t('copies', 'प्रतियाँ') }}</text>
+                </ng-template>
+              </svg>
+            </div>
+            <ul
+              class="pie-legend"
+              [class.has-hover]="hoveredCircIdx() !== null"
+              (mouseleave)="hoveredCircIdx.set(null)">
+              <li
+                *ngFor="let s of circulationSlices(); let i = index"
+                [class.active]="hoveredCircIdx() === i"
+                (mouseenter)="hoveredCircIdx.set(i)">
+                <div class="leg-pill">
+                  <span class="swatch" [style.background]="s.color"></span>
+                  <span class="leg-label">{{ s.label }}</span>
+                  <span class="leg-pct">{{ s.percent | number:'1.0-0' }}%</span>
+                  <span class="leg-val">{{ s.value }}</span>
+                </div>
               </li>
             </ul>
           </div>
@@ -341,32 +385,34 @@ const PIE_COLORS = [
         <section class="card chart-card">
           <div class="card-head">
             <div>
-              <h3>Overdue by member</h3>
-              <p class="muted">Open borrows past due date as of now</p>
+              <h3>{{ themeService.t('Overdue by member', 'सदस्य के अनुसार अतिदेय') }}</h3>
+              <p class="muted">{{ themeService.t('Open borrows past due date as of now', 'वर्तमान में नियत तिथि से अधिक बकाया उधार') }}</p>
             </div>
             <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/overdue-by-member', 'overdue-by-member.csv', false, false, true)">
-              Export CSV
+              {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
             </button>
           </div>
-          <div class="empty-state" *ngIf="overdueByMember().length === 0">No overdue borrows right now.</div>
-          <table class="report-table" *ngIf="overdueByMember().length > 0">
+          <div class="empty-state" *ngIf="overdueByMember().length === 0">{{ themeService.t('No overdue borrows right now.', 'अभी कोई अतिदेय उधार नहीं है।') }}</div>
+          <table class="report-table resp-table" *ngIf="overdueByMember().length > 0">
             <thead>
               <tr>
-                <th>Member</th>
-                <th>ID</th>
-                <th>Overdue</th>
-                <th>Earliest due</th>
+                <th>{{ themeService.t('Member', 'सदस्य') }}</th>
+                <th>{{ themeService.t('ID', 'आईडी') }}</th>
+                <th>{{ themeService.t('Overdue', 'अतिदेय') }}</th>
+                <th>{{ themeService.t('Earliest due', 'सबसे पहली देय तिथि') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let row of overdueByMember()">
-                <td>
-                  <div class="name">{{ row.memberName }}</div>
-                  <div class="muted small">{{ row.email }}</div>
+                <td data-label="Member">
+                  <div>
+                    <div class="name">{{ row.memberName }}</div>
+                    <div class="muted small break-cell">{{ row.email }}</div>
+                  </div>
                 </td>
-                <td class="mono">{{ row.membershipId }}</td>
-                <td><span class="pill warn">{{ row.overdueCount }}</span></td>
-                <td>{{ row.earliestDueOnUtc | date:'mediumDate' }}</td>
+                <td data-label="ID" class="mono">{{ row.membershipId }}</td>
+                <td data-label="Overdue"><span class="pill warn">{{ row.overdueCount }}</span></td>
+                <td data-label="Earliest due">{{ row.earliestDueOnUtc | date:'mediumDate' }}</td>
               </tr>
             </tbody>
           </table>
@@ -459,15 +505,6 @@ const PIE_COLORS = [
     .bar-fill.sage { background: linear-gradient(180deg, #B5D99C 0%, #2E6F52 100%); }
     .bar-col.hovered .bar-fill.sage { box-shadow: 0 0 12px rgba(165, 201, 142, 0.45); }
     .bar-lbl { height: 16px; font-size: 10px; color: var(--text-muted, #78766E); white-space: nowrap; overflow: visible; }
-    .pie-wrap { display: flex; align-items: center; gap: 20px; min-height: 180px; }
-    .pie-svg { width: 164px; height: 164px; flex-shrink: 0; }
-    .pie-center-num { font-size: 18px; font-weight: 700; fill: var(--text-primary, #161614); }
-    .pie-center-sub { font-size: 9px; fill: var(--text-muted, #78766E); }
-    .pie-legend { list-style: none; margin: 0; padding: 0; flex: 1; display: flex; flex-direction: column; gap: 7px; max-height: 180px; overflow-y: auto; }
-    .pie-legend li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
-    .swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
-    .leg-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary, #161614); }
-    .leg-val { font-weight: 700; color: var(--text-primary, #161614); }
     .report-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .report-table th { text-align: left; font-size: 11.5px; color: var(--text-muted, #78766E); padding: 8px 6px; border-bottom: 1px solid var(--border-color, #ECEAE4); }
     .report-table td { padding: 9px 6px; border-bottom: 1px solid var(--border-color, #F3F1EC); }
@@ -479,12 +516,26 @@ const PIE_COLORS = [
     @media (max-width: 1024px) {
       .stats-grid { grid-template-columns: repeat(2, 1fr); }
       .charts-grid { grid-template-columns: 1fr; }
-      .filter-row { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 640px) {
+      .page-header { flex-direction: column; align-items: stretch; }
+      .header-controls { width: 100%; justify-content: space-between; }
+      .sliding-switch { flex: 1; width: auto; min-width: 0; }
+      .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+      .stat-value { font-size: 22px; }
+      .card-head { flex-direction: column; align-items: stretch; gap: 10px; }
+      .head-actions { width: 100%; justify-content: space-between; flex-wrap: wrap; }
+      .pie-wrap { flex-direction: column; align-items: center; gap: 14px; }
+      .pie-legend { width: 100%; max-height: none; }
+      .hist-shell { height: 185px; padding-top: 22px; gap: 6px; }
+      .bar-lbl { font-size: 8.5px; }
+    }
+    @media (max-width: 400px) {
+      .stats-grid { grid-template-columns: 1fr; }
     }
   `]
 })
 export class ReportsComponent implements OnInit {
-  private static readonly CIRCUMFERENCE = 2 * Math.PI * 44;
   readonly Math = Math;
 
   readonly counts = signal<DashboardCounts | null>(null);
@@ -499,6 +550,8 @@ export class ReportsComponent implements OnInit {
   readonly hoveredBorrowIdx = signal<number | null>(null);
   readonly hoveredFineIdx = signal<number | null>(null);
   readonly hoveredMemberIdx = signal<number | null>(null);
+  readonly hoveredMostBorrowedIdx = signal<number | null>(null);
+  readonly hoveredCircIdx = signal<number | null>(null);
   readonly genres = signal<string[]>(['Fiction', 'Non-Fiction', 'Technology', 'Science', 'History', 'Arts', 'Biography']);
   readonly genreOptions = computed<PillSelectOption[]>(() => [
     { value: '', label: 'All genres' },
@@ -532,13 +585,25 @@ export class ReportsComponent implements OnInit {
     const onLoanOnTime = Math.max(0, c.copiesOnLoan - c.overdueBorrows);
     const availableOrOther = Math.max(0, c.totalCopies - c.copiesOnLoan);
     return this.buildPieSlices([
-      { label: 'Available / other', value: availableOrOther, color: '#2E6F52' },
-      { label: 'On loan (on time)', value: onLoanOnTime, color: '#A5C98E' },
-      { label: 'Overdue borrows', value: c.overdueBorrows, color: '#D48D52' }
+      { label: 'Available / other', value: availableOrOther, color: '#26654A' },
+      { label: 'On loan (on time)', value: onLoanOnTime, color: '#C89B54' },
+      { label: 'Overdue borrows', value: c.overdueBorrows, color: '#C45A3B' }
     ].filter(x => x.value > 0));
   });
 
-  constructor(private http: HttpClient) {
+  readonly hoveredMostBorrowedSlice = computed(() => {
+    const idx = this.hoveredMostBorrowedIdx();
+    const list = this.mostBorrowedSlices();
+    return idx !== null && idx >= 0 && idx < list.length ? list[idx] : null;
+  });
+
+  readonly hoveredCircSlice = computed(() => {
+    const idx = this.hoveredCircIdx();
+    const list = this.circulationSlices();
+    return idx !== null && idx >= 0 && idx < list.length ? list[idx] : null;
+  });
+
+  constructor(private http: HttpClient, public themeService: ThemeService) {
     this.setCurrentIstMonthDefaults();
   }
 
@@ -714,23 +779,159 @@ export class ReportsComponent implements OnInit {
     this.toDate = last.toISOString().slice(0, 10);
   }
 
+  onPiePointerMove(
+    event: MouseEvent,
+    slices: PieSlice[],
+    targetSignal: { (): number | null; set(v: number | null): void }
+  ): void {
+    if (slices.length === 0) {
+      if (targetSignal() !== null) targetSignal.set(null);
+      return;
+    }
+
+    const svg = event.currentTarget as SVGSVGElement | null;
+    if (!svg) return;
+    const rect = svg.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const x = ((event.clientX - rect.left) / rect.width) * 156 - 78;
+    const y = ((event.clientY - rect.top) / rect.height) * 156 - 78;
+    const dist = Math.hypot(x, y);
+    const current = targetSignal();
+
+    // Radial hysteresis so resting near the inner hole (r=28) or outer rim (R=53) never oscillates
+    const minR = current !== null ? 22.5 : 28.5;
+    const maxR = current !== null ? 64 : 56.5;
+    if (dist < minR || dist > maxR) {
+      if (current !== null) targetSignal.set(null);
+      return;
+    }
+
+    if (slices.length === 1) {
+      if (current !== 0) targetSignal.set(0);
+      return;
+    }
+
+    // Clockwise angle in [0, 2*PI) starting from 12 o'clock (-PI/2)
+    let angle = Math.atan2(y, x) + Math.PI / 2;
+    if (angle < 0) angle += Math.PI * 2;
+
+    // Angular hysteresis (~2.2 deg deadband) so resting between two slices never jitters
+    if (current !== null && current >= 0 && current < slices.length) {
+      const cur = slices[current];
+      const tol = Math.min(0.038, (cur.endAngle - cur.startAngle) * 0.25);
+      if (this.isAngleWithin(angle, cur.startAngle - tol, cur.endAngle + tol)) {
+        return;
+      }
+    }
+
+    const nextIdx = slices.findIndex((s) => angle >= s.startAngle && angle < s.endAngle);
+    const resolved = nextIdx >= 0 ? nextIdx : slices.length - 1;
+    if (resolved !== current) {
+      targetSignal.set(resolved);
+      this.scrollLegendIntoView(svg, resolved);
+    }
+  }
+
+  private scrollLegendIntoView(svg: SVGSVGElement, idx: number): void {
+    const list = svg.closest('.pie-wrap')?.querySelector('.pie-legend') as HTMLElement | null;
+    const row = list?.children[idx] as HTMLElement | undefined;
+    if (!list || !row) return;
+    const top = row.offsetTop;
+    const bottom = top + row.offsetHeight;
+    if (top >= list.scrollTop && bottom <= list.scrollTop + list.clientHeight) return;
+    list.scrollTo({
+      top: Math.max(0, top - (list.clientHeight - row.offsetHeight) / 2),
+      behavior: 'smooth'
+    });
+  }
+
+  private isAngleWithin(angle: number, start: number, end: number): boolean {
+    const twoPi = Math.PI * 2;
+    if (start < 0 && angle >= twoPi + start) return true;
+    if (end > twoPi && angle <= end - twoPi) return true;
+    return angle >= start && angle <= end;
+  }
+
   private buildPieSlices(items: { label: string; value: number; color: string }[]): PieSlice[] {
     const total = items.reduce((s, i) => s + i.value, 0);
     if (total <= 0) return [];
-    let offset = 0;
+    const cx = 78;
+    const cy = 78;
+    const R = 53;
+    const r = 31;
+
+    if (items.length === 1) {
+      const item = items[0];
+      const path = [
+        `M ${cx} ${cy - R}`,
+        `A ${R} ${R} 0 1 1 ${cx} ${cy + R}`,
+        `A ${R} ${R} 0 1 1 ${cx} ${cy - R}`,
+        `M ${cx} ${cy - r}`,
+        `A ${r} ${r} 0 1 0 ${cx} ${cy + r}`,
+        `A ${r} ${r} 0 1 0 ${cx} ${cy - r}`,
+        'Z'
+      ].join(' ');
+      return [{
+        label: item.label,
+        value: item.value,
+        percent: 100,
+        color: item.color,
+        path,
+        tx: '0px',
+        ty: '0px',
+        startAngle: 0,
+        endAngle: Math.PI * 2
+      }];
+    }
+
+    const gap = 0.026;
+    let currentAngle = -Math.PI / 2;
+    let normStart = 0;
     return items.map((item) => {
       const fraction = item.value / total;
-      const len = fraction * ReportsComponent.CIRCUMFERENCE;
-      const slice: PieSlice = {
+      const rawSweep = fraction * Math.PI * 2;
+      const pad = rawSweep > gap * 1.8 ? gap / 2 : 0;
+      const a0 = currentAngle + pad;
+      const a1 = currentAngle + rawSweep - pad;
+      const startAngle = normStart;
+      const endAngle = normStart + rawSweep;
+      currentAngle += rawSweep;
+      normStart = endAngle;
+
+      const x0 = cx + R * Math.cos(a0);
+      const y0 = cy + R * Math.sin(a0);
+      const x1 = cx + R * Math.cos(a1);
+      const y1 = cy + R * Math.sin(a1);
+      const x2 = cx + r * Math.cos(a1);
+      const y2 = cy + r * Math.sin(a1);
+      const x3 = cx + r * Math.cos(a0);
+      const y3 = cy + r * Math.sin(a0);
+      const largeArc = a1 - a0 > Math.PI ? 1 : 0;
+
+      const path = [
+        `M ${x0.toFixed(2)} ${y0.toFixed(2)}`,
+        `A ${R} ${R} 0 ${largeArc} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+        `L ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+        `A ${r} ${r} 0 ${largeArc} 0 ${x3.toFixed(2)} ${y3.toFixed(2)}`,
+        'Z'
+      ].join(' ');
+
+      const mid = (a0 + a1) / 2;
+      const tx = `${(Math.cos(mid) * 5.2).toFixed(2)}px`;
+      const ty = `${(Math.sin(mid) * 5.2).toFixed(2)}px`;
+
+      return {
         label: item.label,
         value: item.value,
         percent: fraction * 100,
         color: item.color,
-        dashArray: `${len} ${ReportsComponent.CIRCUMFERENCE}`,
-        dashOffset: -offset
+        path,
+        tx,
+        ty,
+        startAngle,
+        endAngle
       };
-      offset += len;
-      return slice;
     });
   }
 }

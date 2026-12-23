@@ -1,7 +1,7 @@
-import { AfterViewInit, Component, ElementRef, ViewChild, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
@@ -34,7 +34,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       <div class="auth-card">
         <div class="brand-row">
           <div class="brand-badge">folio.</div>
-          <span class="tenant-pill">{{ tenantService.tenant()?.name || tenantSlug }}</span>
+          <span class="tenant-pill">{{ mode() === 'register' ? (selectedTenantName() || 'Select library') : 'Library Workspace' }}</span>
         </div>
 
         <div class="mode-tabs" *ngIf="mode() === 'login' || mode() === 'register'">
@@ -48,7 +48,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
         <h1 *ngIf="mode() === 'reset'">Reset password</h1>
 
         <p class="sub" *ngIf="mode() === 'login'">Sign in to your library workspace.</p>
-        <p class="sub" *ngIf="mode() === 'register'">Register under {{ tenantService.tenant()?.name || tenantSlug }}.</p>
+        <p class="sub" *ngIf="mode() === 'register'">Register under {{ selectedTenantName() || 'your library' }}.</p>
         <p class="sub" *ngIf="mode() === 'forgot'">Enter your email to log a reset token to the API console.</p>
         <p class="sub" *ngIf="mode() === 'reset'">Paste the reset token from the console and choose a new password.</p>
 
@@ -56,6 +56,12 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
         <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
         <form (ngSubmit)="submit()" class="form">
+          <label *ngIf="mode() === 'register' && tenantService.availableTenants().length > 0">
+            <span>Library</span>
+            <select [(ngModel)]="tenantSlug" name="tenantSlug" (ngModelChange)="onTenantSelect($event)">
+              <option *ngFor="let t of tenantService.availableTenants()" [value]="t.subdomain">{{ t.name }}</option>
+            </select>
+          </label>
           <div class="row-2" *ngIf="mode() === 'register'">
             <label>
               <span>First name</span>
@@ -196,7 +202,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
     .form { display: flex; flex-direction: column; gap: 14px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #C9D5CE; }
-    input {
+    input, select {
       background: rgba(8, 14, 11, 0.65);
       color: #F5F0E6;
       border: 1px solid rgba(159, 178, 167, 0.22);
@@ -207,7 +213,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       transition: border-color 0.2s, box-shadow 0.2s;
     }
     input::placeholder { color: #6B7F74; }
-    input:focus {
+    input:focus, select:focus {
       border-color: #D9B376;
       box-shadow: 0 0 0 3px rgba(217, 179, 118, 0.14);
     }
@@ -267,9 +273,15 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       padding: 0;
     }
     .link-btn:hover { color: #ECD09E; }
+    @media (max-width: 480px) {
+      .auth-wrap { padding: 16px; }
+      .auth-card { padding: 22px 18px; border-radius: 16px; }
+      .row-2 { grid-template-columns: 1fr; }
+      .links { flex-wrap: wrap; }
+    }
   `]
 })
-export class AuthPageComponent implements AfterViewInit {
+export class AuthPageComponent implements OnInit, AfterViewInit {
   @ViewChild('bgVideo') bgVideo?: ElementRef<HTMLVideoElement>;
 
   readonly mode = signal<AuthMode>('login');
@@ -287,14 +299,20 @@ export class AuthPageComponent implements AfterViewInit {
   constructor(
     private authService: AuthService,
     public tenantService: TenantService,
-    private route: ActivatedRoute,
     private router: Router
-  ) {
-    this.route.paramMap.subscribe((params) => {
-      const slug = params.get('tenant') ?? 'central';
-      this.tenantSlug = slug;
-      this.tenantService.setTenantSlug(slug);
-    });
+  ) {}
+
+  ngOnInit(): void {
+    this.tenantService.loadPublicTenants();
+  }
+
+  onTenantSelect(slug: string): void {
+    this.tenantSlug = slug;
+    this.tenantService.setTenantSlug(slug, false);
+  }
+
+  selectedTenantName(): string {
+    return this.tenantService.availableTenants().find((t) => t.subdomain === this.tenantSlug)?.name ?? '';
   }
 
   ngAfterViewInit(): void {
@@ -336,7 +354,13 @@ export class AuthPageComponent implements AfterViewInit {
       this.authService.login({ email: this.email, password: this.password }).subscribe({
         next: () => {
           this.busy.set(false);
-          this.router.navigate(['/', this.tenantSlug, 'overview']);
+          const slug = this.authService.jwtTenantSubdomain();
+          if (slug) {
+            this.tenantService.setTenantSlug(slug);
+          } else {
+            this.tenantService.loadCurrentTenant();
+          }
+          this.router.navigate(['/overview']);
         },
         error: (err) => {
           this.busy.set(false);
@@ -344,6 +368,7 @@ export class AuthPageComponent implements AfterViewInit {
         }
       });
     } else if (m === 'register') {
+      this.tenantService.setTenantSlug(this.tenantSlug, false);
       this.authService.register({
         email: this.email,
         password: this.password,
@@ -352,7 +377,9 @@ export class AuthPageComponent implements AfterViewInit {
       }).subscribe({
         next: () => {
           this.busy.set(false);
-          this.router.navigate(['/', this.tenantSlug, 'overview']);
+          const slug = this.authService.jwtTenantSubdomain() || this.tenantSlug;
+          this.tenantService.setTenantSlug(slug);
+          this.router.navigate(['/overview']);
         },
         error: (err) => {
           this.busy.set(false);
