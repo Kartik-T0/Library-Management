@@ -20,8 +20,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\LibrarayManagment.Core\LibrarayManagment.Core.csproj" />
-    <ProjectReference Include="..\LibrarayManagment.Repository\LibrarayManagment.Repository.csproj" />
+    <ProjectReference Include="..\LibraryManagement.Core\LibraryManagement.Core.csproj" />
+    <ProjectReference Include="..\LibraryManagement.Repository\LibraryManagement.Repository.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,0 +1,9 @@
+﻿namespace LibraryManagement.Core.Enums;
+
+public enum AuditAction
+{
+    Created = 1,
+    Updated = 2,
+    Deleted = 3,
+    Exported = 4
+}

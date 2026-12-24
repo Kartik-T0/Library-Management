@@ -1,4 +1,4 @@
-
+﻿
 # Library Management System
 
 A full-stack, multi-tenant library management application for managing catalog inventory, library members, loans, holds, fines, announcements, and member accounts.
@@ -73,7 +73,7 @@ The repository contains an Angular 21 client and an ASP.NET Core 10 API backed b
 
 - ASP.NET Core Identity users and roles.
 - JWT access tokens and rotating refresh tokens.
-- Password reset and account lockout support.
+- Password reset (partial: token generation works; email delivery is not implemented and tokens are logged in Development) and account lockout support.
 - Permission claims for tenant, catalog, member, loan, fine, hold, and announcement operations.
 - Tenant resolution by subdomain or `X-Tenant` header.
 - EF Core tenant query filters and write protection.
@@ -99,16 +99,16 @@ PostgreSQL
 The application follows a layered .NET structure:
 
 ```text
-LibraryManagment.Server
+LibraryManagement.Server
         |
         v
-LibrarayManagment.Service
+LibraryManagement.Service
         |
         v
-LibrarayManagment.Repository
+LibraryManagement.Repository
         |
         v
-LibrarayManagment.Core
+LibraryManagement.Core
 ```
 
 - **Server:** HTTP controllers, middleware, dependency injection, authentication, and background jobs.
@@ -133,18 +133,18 @@ LibrarayManagment.Core
 
 ```text
 .
-|-- LibraryManagment.Server/          # ASP.NET Core API host
+|-- LibraryManagement.Server/          # ASP.NET Core API host
 |   |-- Controllers/                  # HTTP endpoints
 |   |-- BackgroundJobs/               # Hold expiration job
 |   |-- Middleware/                   # Tenant resolution middleware
 |   |-- appsettings.json
 |   |-- appsettings.Development.json
 |   `-- Program.cs
-|-- LibrarayManagment.Core/           # Entities, enums, interfaces, security
-|-- LibrarayManagment.Repository/     # EF Core, migrations, seeders, storage
-|-- LibrarayManagment.Service/        # Application and policy services
+|-- LibraryManagement.Core/           # Entities, enums, interfaces, security
+|-- LibraryManagement.Repository/     # EF Core, migrations, seeders, storage
+|-- LibraryManagement.Service/        # Application and policy services
 |-- LibraryManagement.Tests/          # .NET unit and isolation tests
-|-- librarymanagment.client/          # Angular application
+|-- librarymanagement.client/          # Angular application
 |   `-- src/app/
 |       |-- core/                     # Guards, interceptors, services
 |       |-- features/                 # Feature pages
@@ -160,13 +160,12 @@ Install the following:
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [PostgreSQL 14 or newer](https://www.postgresql.org/download/)
-- [Node.js](https://nodejs.org/) and npm
-- A current Angular CLI-compatible Node.js release
+- [Node.js](https://nodejs.org/) 20.19+ or 22.12+ (for Angular 21) and npm
 - Git
 
 Optional:
 
-- Visual Studio 2022 or a newer VS Code with the C# and Angular tooling
+- Visual Studio 2022 (or newer), or VS Code with C# and Angular extensions
 - `dotnet-ef` for applying migrations
 
 Install the EF Core CLI if it is not already available:
@@ -199,7 +198,7 @@ The default development connection string uses:
 Store the password as a .NET user secret so it is not committed to source control:
 
 ```powershell
-dotnet user-secrets set "Database:Password" "<POSTGRES_PASSWORD>" --project LibraryManagment.Server
+dotnet user-secrets set "Database:Password" "<POSTGRES_PASSWORD>" --project LibraryManagement.Server
 ```
 
 Alternatively, configure the complete connection string through an environment variable:
@@ -213,7 +212,7 @@ $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=l
 The JWT signing key is required for authentication to start. Use a long, random value in Development and a managed secret in production.
 
 ```powershell
-dotnet user-secrets set "Jwt:SigningKey" "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>" --project LibraryManagment.Server
+dotnet user-secrets set "Jwt:SigningKey" "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>" --project LibraryManagement.Server
 ```
 
 If user secrets are not available, set an environment variable:
@@ -224,10 +223,10 @@ $env:Jwt__SigningKey = "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>"
 
 ### 4. Apply migrations
 
-From the repository root:
+Pending EF Core migrations are applied automatically when the API starts (`Database.MigrateAsync()`). You can also apply them manually from the repository root:
 
 ```powershell
-dotnet ef database update --project LibrarayManagment.Repository --startup-project LibraryManagment.Server
+dotnet ef database update --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
 If the database is new, the Development startup process also seeds:
@@ -251,7 +250,7 @@ dotnet build LibraryManagement.slnx
 Restore Angular dependencies:
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm install
 cd ..
 ```
@@ -259,13 +258,13 @@ cd ..
 Start the API:
 
 ```powershell
-dotnet run --project LibraryManagment.Server
+dotnet run --project LibraryManagement.Server
 ```
 
 In a second terminal, start the Angular app:
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm start
 ```
 
@@ -279,27 +278,27 @@ Open:
 
 ## Database Setup
 
-The database uses EF Core migrations stored in `LibrarayManagment.Repository/Migrations`.
+The database uses EF Core migrations stored in `LibraryManagement.Repository/Migrations`.
 
 Create a migration after changing domain entities or EF configurations:
 
 ```powershell
-dotnet ef migrations add <MigrationName> --project LibrarayManagment.Repository --startup-project LibraryManagment.Server
+dotnet ef migrations add <MigrationName> --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
 Apply pending migrations:
 
 ```powershell
-dotnet ef database update --project LibrarayManagment.Repository --startup-project LibraryManagment.Server
+dotnet ef database update --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
 Remove the most recent unapplied migration:
 
 ```powershell
-dotnet ef migrations remove --project LibrarayManagment.Repository --startup-project LibraryManagment.Server
+dotnet ef migrations remove --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
-The API does not currently apply migrations automatically during startup. Apply migrations explicitly as part of setup or deployment.
+The API automatically applies pending relational migrations during startup (`Database.MigrateAsync()`), before any Development seeding runs.
 
 ## Configuration
 
@@ -335,20 +334,20 @@ FinePolicy__Currency
 
 ### Development settings
 
-`appsettings.Development.json` defines the local PostgreSQL connection and development super-admin key.
-
-Before deploying, replace `SuperAdminKey` and `Jwt:SigningKey` with secret, environment-specific values. Never commit production credentials.
+`appsettings.Development.json` defines the local PostgreSQL connection and a development `SuperAdminKey`. Move `SuperAdminKey` and `Jwt:SigningKey` to `dotnet user-secrets` or environment variables, and **never** use development keys in production.
 
 ### Tenant resolution
 
-The API accepts tenants in this order:
+The API resolves tenants in this order:
 
 1. Subdomain from a hostname such as `central.localhost` or `riverside.example.com`
-2. `X-Tenant` request header
+2. `X-Tenant` request header (Development fallback only â€” **disabled in production**, where subdomain resolution is required)
 
-The Angular tenant interceptor sends the current route tenant through `X-Tenant`.
+The Angular tenant interceptor sends the current route tenant through `X-Tenant` during local development.
 
 ## Demo Accounts
+
+> **Important:** Seeding only runs in `Development` (immediately after automatic EF Core migrations complete) and **must never** run against a production or shared database.
 
 Development seeds two tenants:
 
@@ -381,32 +380,32 @@ Open `LibraryManagement.slnx` and run the solution. The repository includes laun
 
 Available compound profiles include:
 
-- Full stack with Chrome
-- Full stack with Edge
-- Server only
-- Angular client only
+- `Full stack with Chrome` â€” starts the ASP.NET Core API and Angular dev server, then opens Chrome.
+- `Full stack with Edge` â€” starts the ASP.NET Core API and Angular dev server, then opens Edge.
+- `Server only` â€” starts only the ASP.NET Core API.
+- `Angular client only` â€” starts only the Angular dev server (which proxies `/api/*` to the API via `proxy.conf.js`).
 
 ### API only
 
 ```powershell
-dotnet run --project LibraryManagment.Server --launch-profile https
+dotnet run --project LibraryManagement.Server --launch-profile https
 ```
 
 ### Angular only
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm start
 ```
 
 ### Angular production build
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm run build
 ```
 
-Build output is written to `librarymanagment.client/dist/librarymanagment.client/browser`.
+Build output is written to `librarymanagement.client/dist/librarymanagement.client/browser`.
 
 ## Available Routes
 
@@ -480,7 +479,7 @@ dotnet test LibraryManagement.Tests/LibraryManagement.Tests.csproj
 Run Angular tests:
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm test
 ```
 
@@ -494,13 +493,13 @@ The existing tenant isolation tests verify that:
 Build the complete solution:
 
 ```powershell
-dotnet publish LibraryManagment.Server/LibraryManagment.Server.csproj -c Release -o publish
+dotnet publish LibraryManagement.Server/LibraryManagement.Server.csproj -c Release -o publish
 ```
 
 Build the Angular client separately when needed:
 
 ```powershell
-cd librarymanagment.client
+cd librarymanagement.client
 npm run build
 ```
 
@@ -508,14 +507,13 @@ Production deployment checklist:
 
 - Use HTTPS and valid certificates.
 - Set `ASPNETCORE_ENVIRONMENT=Production`.
-- Set a strong JWT signing key.
+- Set a strong `Jwt:SigningKey` and `SuperAdminKey` via environment variables or a secret manager (never use `appsettings.Development.json` values).
 - Set a dedicated PostgreSQL connection string and password.
-- Set and protect `SuperAdminKey`.
-- Apply EF Core migrations before or during deployment.
-- Configure a persistent volume or external storage for `LibraryManagment.Server/storage`.
-- Configure subdomain DNS or reverse-proxy forwarding for every tenant.
+- Pending EF Core migrations run automatically on startup (ensure the configured database user has schema migration permissions, or run `dotnet ef database update` during CI/CD).
+- Serve the Angular production build (`ng build`) from the **same host** (copying/publishing the SPA output into the API's `wwwroot`). In local development, the Angular dev server proxies `/api/*` to the API via `proxy.conf.js`.
+- Ensure `LibraryManagement.Server/storage` (used for local book cover uploads) is gitignored and backed up via a persistent volume or external storage in production.
+- Configure subdomain DNS for every tenant (`X-Tenant` header fallback is disabled in production).
 - Restrict CORS and forwarded-host/proxy settings as appropriate.
-- Set the Angular API proxy or hosting routes to the deployed API.
 
 ## Security and Tenant Isolation
 
@@ -573,7 +571,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 Close and reopen PowerShell, then run npm from the Angular project directory:
 
 ```powershell
-cd W:\library-management\librarymanagment.client
+cd librarymanagement.client
 npm start
 ```
 
@@ -593,3 +591,7 @@ Password reset delivery is not implemented. In Development, the reset token is w
 4. Add focused .NET or Angular tests.
 5. Run the relevant test project and production builds.
 6. Open a pull request with setup and verification notes.
+
+## License
+
+This project is licensed under the **MIT License**.

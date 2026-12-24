@@ -1,4 +1,4 @@
-{
+﻿{
   // See https://go.microsoft.com/fwlink/?LinkId=733558
   "version": "2.0.0",
   "tasks": [
@@ -8,7 +8,7 @@
       "command": "dotnet",
       "args": [
         "build",
-        "${workspaceFolder}/LibraryManagment.Server/LibraryManagment.Server.csproj",
+        "${workspaceFolder}/LibraryManagement.Server/LibraryManagement.Server.csproj",
         "/property:GenerateFullPaths=true",
         "/consoleloggerparameters:NoSummary"
       ],
@@ -19,7 +19,7 @@
       "label": "client: start",
       "type": "npm",
       "script": "start",
-      "path": "librarymanagment.client",
+      "path": "librarymanagement.client",
       "isBackground": true,
       "problemMatcher": {
         "owner": "typescript",
@@ -44,7 +44,7 @@
       "label": "client: test",
       "type": "npm",
       "script": "test",
-      "path": "librarymanagment.client",
+      "path": "librarymanagement.client",
       "problemMatcher": []
     }
   ],
