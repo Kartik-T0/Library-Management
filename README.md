@@ -1,4 +1,4 @@
-﻿
+
 # Library Management System
 
 A full-stack, multi-tenant library management application for managing catalog inventory, library members, loans, holds, fines, announcements, and member accounts.
