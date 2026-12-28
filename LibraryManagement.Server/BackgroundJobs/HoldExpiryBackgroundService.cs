@@ -7,16 +7,26 @@ namespace LibraryManagement.Server.BackgroundJobs;
 
 public class HoldExpiryBackgroundService(
     IServiceScopeFactory scopeFactory,
+    IHostApplicationLifetime lifetime,
     ILogger<HoldExpiryBackgroundService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (!await WaitForApplicationStartAsync(stoppingToken))
+        {
+            return;
+        }
+
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
                 await RunExpiryPassAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
@@ -32,6 +42,19 @@ public class HoldExpiryBackgroundService(
                 break;
             }
         }
+    }
+
+    private async Task<bool> WaitForApplicationStartAsync(CancellationToken stoppingToken)
+    {
+        if (lifetime.ApplicationStarted.IsCancellationRequested)
+        {
+            return true;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var startedReg = lifetime.ApplicationStarted.Register(() => tcs.TrySetResult(true));
+        await using var stoppingReg = stoppingToken.Register(() => tcs.TrySetResult(false));
+        return await tcs.Task;
     }
 
     private async Task RunExpiryPassAsync(CancellationToken ct)
