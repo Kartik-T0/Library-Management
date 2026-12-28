@@ -77,7 +77,19 @@ import { ThemeService } from '../../core/services/theme.service';
               <div class="notice-msg">{{ n.message }}</div>
             </div>
             <div class="notice-item ann" *ngFor="let a of announcements()">
-              <div class="notice-kind">{{ a.title }} · {{ a.createdByName }}</div>
+              <div class="ann-head">
+                <div class="notice-kind">{{ a.title }} · {{ a.createdByName }}</div>
+                <button
+                  *ngIf="authService.hasPermission('announcements.manage')"
+                  type="button"
+                  class="ann-del-btn"
+                  [disabled]="deletingAnnId() === a.id"
+                  (click)="deleteAnnouncement(a.id)"
+                  aria-label="Delete announcement"
+                  title="Delete announcement">
+                  ✕
+                </button>
+              </div>
               <div class="notice-msg">{{ a.body }}</div>
             </div>
           </div>
@@ -261,6 +273,10 @@ import { ThemeService } from '../../core/services/theme.service';
     .notice-empty { padding: 10px; font-size: 12.5px; color: var(--text-muted, #78766E); }
     .notice-item { padding: 8px 10px; border-radius: 8px; background: var(--bg-surface, #FAF9F6); margin-bottom: 6px; }
     .notice-kind { font-size: 11px; font-weight: 700; color: #2E6F52; margin-bottom: 2px; }
+    .ann-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+    .ann-del-btn { border: none; background: transparent; color: var(--text-muted, #78766E); font-size: 11.5px; line-height: 1; padding: 2px 5px; border-radius: 5px; cursor: pointer; flex-shrink: 0; }
+    .ann-del-btn:hover { background: rgba(180, 35, 24, 0.12); color: #B42318; }
+    .ann-del-btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .notice-msg { font-size: 12.5px; color: var(--text-primary, #1C1B18); }
     .ann-form { display: flex; flex-direction: column; gap: 6px; padding: 6px 4px 10px; border-bottom: 1px solid var(--border-color, #ECEAE4); margin-bottom: 8px; }
     .ann-form input, .ann-form textarea { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 6px 8px; font-size: 12.5px; font-family: inherit; outline: none; }
@@ -447,6 +463,7 @@ export class TopbarComponent implements OnInit {
   readonly notices = signal<{ id: string; kind: string; message: string }[]>([]);
   readonly announcements = signal<{ id: string; title: string; body: string; createdByName: string }[]>([]);
   readonly postingAnn = signal(false);
+  readonly deletingAnnId = signal<string | null>(null);
   annTitle = '';
   annBody = '';
   annDurationDays = 3;
@@ -508,6 +525,18 @@ export class TopbarComponent implements OnInit {
         this.postingAnn.set(false);
       },
       error: () => this.postingAnn.set(false)
+    });
+  }
+
+  deleteAnnouncement(id: string): void {
+    if (this.deletingAnnId()) return;
+    this.deletingAnnId.set(id);
+    this.http.delete(`/api/announcements/${id}`).subscribe({
+      next: () => {
+        this.announcements.update((list) => list.filter((a) => a.id !== id));
+        this.deletingAnnId.set(null);
+      },
+      error: () => this.deletingAnnId.set(null)
     });
   }
 

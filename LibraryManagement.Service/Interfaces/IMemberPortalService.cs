@@ -70,6 +70,7 @@ public interface IMemberPortalService
     Task<ServiceResult<IReadOnlyList<NoticeDto>>> GetNoticesAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<IReadOnlyList<AnnouncementDto>>> GetAnnouncementsAsync(CancellationToken ct = default);
     Task<ServiceResult<AnnouncementDto>> CreateAnnouncementAsync(CreateAnnouncementRequest request, Guid userId, string userName, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteAnnouncementAsync(Guid id, CancellationToken ct = default);
     Task<ServiceResult<string>> RequestProfileOtpAsync(Guid userId, RequestProfileOtpRequest request, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> VerifyProfileUpdateAsync(Guid userId, VerifyProfileOtpRequest request, CancellationToken ct = default);
     Task<ServiceResult<RenewalRequestDto>> RequestRenewalAsync(Guid userId, Guid loanId, CancellationToken ct = default);

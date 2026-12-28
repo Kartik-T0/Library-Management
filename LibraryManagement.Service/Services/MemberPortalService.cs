@@ -193,6 +193,20 @@ public partial class MemberPortalService(
             new AnnouncementDto(entity.Id, entity.Title, entity.Body, entity.CreatedByName, entity.CreatedOnUtc, entity.ExpiresOnUtc), 201);
     }
 
+    public async Task<ServiceResult<bool>> DeleteAnnouncementAsync(Guid id, CancellationToken ct = default)
+    {
+        if (tenantContext.CurrentTenantId is null)
+            return ServiceResult<bool>.Fail("Tenant context is missing.", 400);
+
+        var entity = await db.Announcements.FirstOrDefaultAsync(a => a.Id == id, ct);
+        if (entity is null)
+            return ServiceResult<bool>.Fail("Announcement not found.", 404);
+
+        db.Announcements.Remove(entity);
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<bool>.Ok(true);
+    }
+
     public async Task<ServiceResult<string>> RequestProfileOtpAsync(
         Guid userId, RequestProfileOtpRequest request, CancellationToken ct = default)
     {

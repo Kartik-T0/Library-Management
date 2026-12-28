@@ -60,6 +60,14 @@ public class MemberPortalController(IMemberPortalService portalService) : Contro
         return result.Succeeded ? StatusCode(result.StatusCode, result.Data) : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
+    [Authorize(Policy = Permissions.AnnouncementsManage)]
+    [HttpDelete("announcements/{id:guid}")]
+    public async Task<IActionResult> DeleteAnnouncement(Guid id, CancellationToken ct)
+    {
+        var result = await portalService.DeleteAnnouncementAsync(id, ct);
+        return result.Succeeded ? NoContent() : Problem(detail: result.Error, statusCode: result.StatusCode);
+    }
+
     [Authorize(Policy = Permissions.MembersView)]
     [HttpPost("me/profile/otp")]
     public async Task<IActionResult> RequestOtp([FromBody] RequestProfileOtpRequest request, CancellationToken ct)

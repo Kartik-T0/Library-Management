@@ -149,6 +149,7 @@ using (var scope = app.Services.CreateScope())
     if (db.Database.IsRelational())
     {
         await db.Database.MigrateAsync();
+        await db.Announcements.IgnoreQueryFilters().Where(a => a.ExpiresOnUtc == null).ExecuteDeleteAsync();
     }
 
     if (app.Environment.IsDevelopment())
