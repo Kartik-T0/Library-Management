@@ -1,8 +1,9 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ThemeService } from '../../core/services/theme.service';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 
 interface AuditEntry {
   id: string;
@@ -43,7 +44,7 @@ interface PagedAuditResponse {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, PillSelectComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -59,54 +60,65 @@ interface PagedAuditResponse {
 
       <section class="card filter-card">
         <div class="filter-grid">
-          <label>
-            <span>{{ themeService.t('Entity type', 'इकाई प्रकार') }}</span>
-            <select [(ngModel)]="entityType" name="entityType">
-              <option value="">{{ themeService.t('All entities', 'सभी इकाइयाँ') }}</option>
-              <option value="Book">Book</option>
-              <option value="BookCopy">BookCopy</option>
-              <option value="Member">Member</option>
-              <option value="Loan">Loan</option>
-              <option value="Hold">Hold</option>
-              <option value="Fine">Fine</option>
-              <option value="CirculationPolicy">CirculationPolicy</option>
-              <option value="Announcement">Announcement</option>
-              <option value="Notice">Notice</option>
-              <option value="RenewalRequest">RenewalRequest</option>
-              <option value="AuditLog">AuditLog</option>
-            </select>
-          </label>
+          <div class="filter-field">
+            <span class="filter-label">{{ themeService.t('Entity type', 'इकाई प्रकार') }}</span>
+            <app-pill-select
+              [options]="entityTypeSelectOptions"
+              [value]="entityType()"
+              (valueChange)="onEntityTypeChange($event)"
+              [placeholder]="themeService.t('All entities', 'सभी इकाइयाँ')"
+              searchPlaceholder="Search entity type..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              ariaLabel="Filter by entity type" />
+          </div>
 
-          <label>
-            <span>{{ themeService.t('Action', 'कार्रवाई') }}</span>
-            <select [(ngModel)]="action" name="action">
-              <option value="">{{ themeService.t('All actions', 'सभी कार्रवाइयाँ') }}</option>
-              <option value="Created">Created</option>
-              <option value="Updated">Updated</option>
-              <option value="Deleted">Deleted</option>
-              <option value="Exported">Exported</option>
-            </select>
-          </label>
+          <div class="filter-field">
+            <span class="filter-label">{{ themeService.t('Action', 'कार्रवाई') }}</span>
+            <app-pill-select
+              [options]="actionSelectOptions"
+              [value]="action()"
+              (valueChange)="action.set($event)"
+              [placeholder]="themeService.t('All actions', 'सभी कार्रवाइयाँ')"
+              searchPlaceholder="Search action..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              ariaLabel="Filter by action" />
+          </div>
 
-          <label>
-            <span>{{ themeService.t('Entity', 'इकाई') }}</span>
-            <select [(ngModel)]="entityId" name="entityId">
-              <option value="">{{ themeService.t('All entities', 'सभी इकाइयाँ') }}</option>
-              <option *ngFor="let e of filteredEntityOptions()" [value]="e.entityId">
-                {{ entityType ? e.label : e.entityType + ': ' + e.label }}
-              </option>
-            </select>
-          </label>
+          <div class="filter-field">
+            <span class="filter-label">{{ themeService.t('Entity', 'इकाई') }}</span>
+            <app-pill-select
+              [options]="entitySelectOptions()"
+              [value]="entityId()"
+              (valueChange)="entityId.set($event)"
+              [placeholder]="themeService.t('All entities', 'सभी इकाइयाँ')"
+              searchPlaceholder="Search entity..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              ariaLabel="Filter by entity" />
+          </div>
 
-          <label>
-            <span>{{ themeService.t('User', 'उपयोगकर्ता') }}</span>
-            <select [(ngModel)]="userId" name="userId">
-              <option value="">{{ themeService.t('All users', 'सभी उपयोगकर्ता') }}</option>
-              <option *ngFor="let u of userOptions()" [value]="u.userId">
-                {{ u.userName }}
-              </option>
-            </select>
-          </label>
+          <div class="filter-field">
+            <span class="filter-label">{{ themeService.t('User', 'उपयोगकर्ता') }}</span>
+            <app-pill-select
+              [options]="userSelectOptions()"
+              [value]="userId()"
+              (valueChange)="userId.set($event)"
+              [placeholder]="themeService.t('All users', 'सभी उपयोगकर्ता')"
+              searchPlaceholder="Search user..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              ariaLabel="Filter by user" />
+          </div>
         </div>
 
         <div class="month-range-box">
@@ -278,9 +290,9 @@ interface PagedAuditResponse {
     .subtitle { margin: 4px 0 0; font-size: 13.5px; color: var(--text-muted); }
     .primary-btn { padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
     .card { background: var(--bg-card, #fff); border: 1px solid var(--border-color, #ECEAE4); border-radius: 14px; padding: 18px 20px; margin-bottom: 16px; }
-    .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-    .filter-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; }
-    .filter-grid input, .filter-grid select { border: 1px solid var(--border-color); border-radius: 9px; padding: 8px 10px; font-size: 13px; background: var(--bg-surface); color: var(--text-primary); outline: none; }
+    .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: end; }
+    .filter-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .filter-label { font-size: 12px; font-weight: 600; color: var(--text-primary); padding-left: 12px; line-height: 1.25; }
     .month-range-box { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; margin-top: 12px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-color); }
     .duration-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); }
     .duration-badge { background: #122B22; color: #D9F2B4; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
@@ -329,8 +341,8 @@ interface PagedAuditResponse {
     .detail-block { margin-top: 12px; }
     .json-pre { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 12px; font-size: 12px; overflow-x: auto; margin: 0; }
     .hash-box { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: 10px; padding: 10px 12px; word-break: break-all; display: flex; flex-direction: column; gap: 4px; }
-    @media (max-width: 720px) {
-      .filter-grid { grid-template-columns: 1fr 1fr; }
+    @media (max-width: 820px) {
+      .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .changes-cell { max-width: none; white-space: normal; }
     }
     @media (max-width: 480px) {
@@ -352,10 +364,43 @@ export class AuditComponent implements OnInit {
   readonly userOptions = signal<AuditUserOption[]>([]);
   readonly entityOptions = signal<AuditEntityOption[]>([]);
 
-  entityType = '';
-  action = '';
-  entityId = '';
-  userId = '';
+  readonly entityType = signal('');
+  readonly action = signal('');
+  readonly entityId = signal('');
+  readonly userId = signal('');
+
+  readonly entityTypeSelectOptions: PillSelectOption[] = [
+    { value: 'Book', label: 'Book' },
+    { value: 'BookCopy', label: 'BookCopy' },
+    { value: 'Member', label: 'Member' },
+    { value: 'Loan', label: 'Loan' },
+    { value: 'Hold', label: 'Hold' },
+    { value: 'Fine', label: 'Fine' },
+    { value: 'CirculationPolicy', label: 'CirculationPolicy' },
+    { value: 'Announcement', label: 'Announcement' },
+    { value: 'Notice', label: 'Notice' },
+    { value: 'RenewalRequest', label: 'RenewalRequest' },
+    { value: 'AuditLog', label: 'AuditLog' }
+  ];
+
+  readonly actionSelectOptions: PillSelectOption[] = [
+    { value: 'Created', label: 'Created' },
+    { value: 'Updated', label: 'Updated' },
+    { value: 'Deleted', label: 'Deleted' },
+    { value: 'Exported', label: 'Exported' }
+  ];
+
+  readonly entitySelectOptions = computed<PillSelectOption[]>(() => {
+    const type = this.entityType();
+    return this.filteredEntityOptions().map(e => ({
+      value: e.entityId,
+      label: type ? e.label : `${e.entityType}: ${e.label}`
+    }));
+  });
+
+  readonly userSelectOptions = computed<PillSelectOption[]>(() =>
+    this.userOptions().map(u => ({ value: u.userId, label: u.userName }))
+  );
 
   readonly months = AuditComponent.buildLast12Months();
   startMonthIdx = 0;
@@ -371,7 +416,17 @@ export class AuditComponent implements OnInit {
 
   filteredEntityOptions(): AuditEntityOption[] {
     const all = this.entityOptions();
-    return this.entityType ? all.filter(e => e.entityType === this.entityType) : all;
+    const type = this.entityType();
+    return type ? all.filter(e => e.entityType === type) : all;
+  }
+
+  onEntityTypeChange(nextType: string): void {
+    this.entityType.set(nextType);
+    const currentEntityId = this.entityId();
+    if (currentEntityId && nextType) {
+      const stillValid = this.entityOptions().some(e => e.entityId === currentEntityId && e.entityType === nextType);
+      if (!stillValid) this.entityId.set('');
+    }
   }
 
   private loadOptions(): void {
@@ -420,10 +475,10 @@ export class AuditComponent implements OnInit {
   }
 
   clearFilters(): void {
-    this.entityType = '';
-    this.action = '';
-    this.entityId = '';
-    this.userId = '';
+    this.entityType.set('');
+    this.action.set('');
+    this.entityId.set('');
+    this.userId.set('');
     this.startMonthIdx = 0;
     this.endMonthIdx = 11;
     this.rangeActive = false;
@@ -498,10 +553,10 @@ export class AuditComponent implements OnInit {
 
   private buildParams(includePaging: boolean): HttpParams {
     let params = new HttpParams();
-    if (this.entityType) params = params.set('entityType', this.entityType);
-    if (this.action) params = params.set('action', this.action);
-    if (this.entityId.trim()) params = params.set('entityId', this.entityId.trim());
-    if (this.userId.trim()) params = params.set('userId', this.userId.trim());
+    if (this.entityType()) params = params.set('entityType', this.entityType());
+    if (this.action()) params = params.set('action', this.action());
+    if (this.entityId().trim()) params = params.set('entityId', this.entityId().trim());
+    if (this.userId().trim()) params = params.set('userId', this.userId().trim());
     if (this.rangeActive || this.startMonthIdx > 0 || this.endMonthIdx < 11) {
       params = params
         .set('from', this.months[this.startMonthIdx].fromDate)

@@ -1,10 +1,11 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 
 interface FineItem {
   id: string;
@@ -31,7 +32,7 @@ interface MemberOption {
 @Component({
   selector: 'app-fines',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective],
+  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -55,20 +56,32 @@ interface MemberOption {
       <form *ngIf="showAdd() && authService.hasPermission('fines.manage')" (ngSubmit)="createFine()" class="card form-card">
         <h3>Record lost or damaged fine</h3>
         <div class="grid-2">
-          <label>
-            <span>Member</span>
-            <select [(ngModel)]="newFine.memberId" name="mid" required>
-              <option value="">Select member...</option>
-              <option *ngFor="let m of members()" [value]="m.id">{{ m.firstName }} {{ m.lastName }} ({{ m.membershipId }})</option>
-            </select>
-          </label>
-          <label>
-            <span>Reason</span>
-            <select [(ngModel)]="newFine.type" name="type">
-              <option value="lost">Lost item (replacement cost)</option>
-              <option value="damaged">Damaged item</option>
-            </select>
-          </label>
+          <div class="form-field">
+            <span class="field-label">Member</span>
+            <app-pill-select
+              [options]="memberSelectOptions()"
+              [value]="newFine.memberId"
+              (valueChange)="newFine.memberId = $event"
+              placeholder="Select member..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              searchPlaceholder="Search member..."
+              ariaLabel="Select member" />
+          </div>
+          <div class="form-field">
+            <span class="field-label">Reason</span>
+            <app-pill-select
+              [options]="reasonSelectOptions"
+              [value]="newFine.type"
+              (valueChange)="newFine.type = $event"
+              placeholder="Select reason..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              searchPlaceholder="Search reason..."
+              ariaLabel="Select fine reason" />
+          </div>
           <label>
             <span>Amount (INR)</span>
             <input type="number" min="1" step="0.01" [(ngModel)]="newFine.amount" name="amt" required />
@@ -78,7 +91,7 @@ interface MemberOption {
             <input [(ngModel)]="newFine.notes" name="notes" placeholder="Replacement / damage details" />
           </label>
         </div>
-        <button type="submit" class="save-btn">Record fine</button>
+        <button type="submit" class="save-btn" [disabled]="!newFine.memberId || !newFine.type">Record fine</button>
       </form>
 
       <div class="card">
@@ -143,9 +156,11 @@ interface MemberOption {
       background: #122B22; color: #D9F2B4; border: none; border-radius: 999px;
       padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
+    .save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+    label, .form-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
+    .field-label { padding-left: 4px; }
     input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
     .fines-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .fines-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
@@ -177,7 +192,19 @@ export class FinesComponent implements OnInit {
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
 
-  newFine = { memberId: '', type: 'lost', amount: 100, notes: '' };
+  newFine = { memberId: '', type: '', amount: 100, notes: '' };
+
+  readonly memberSelectOptions = computed<PillSelectOption[]>(() =>
+    this.members().map(m => ({
+      value: m.id,
+      label: `${m.firstName} ${m.lastName} (${m.membershipId})`
+    }))
+  );
+
+  readonly reasonSelectOptions: PillSelectOption[] = [
+    { value: 'lost', label: 'Lost item (replacement cost)' },
+    { value: 'damaged', label: 'Damaged item' }
+  ];
 
   constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
 
@@ -217,6 +244,7 @@ export class FinesComponent implements OnInit {
       next: () => {
         this.info.set('Fine recorded.');
         this.showAdd.set(false);
+        this.newFine = { memberId: '', type: '', amount: 100, notes: '' };
         this.loadFines();
       },
       error: (err) => this.error.set(err?.error?.detail || 'Could not record fine.')

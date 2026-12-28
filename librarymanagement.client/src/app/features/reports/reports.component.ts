@@ -186,6 +186,9 @@ const PIE_COLORS = [
                 [options]="genreOptions()"
                 [value]="category"
                 (valueChange)="category = $event; loadMostBorrowed()"
+                [placeholder]="themeService.t('All genres', 'सभी शैलियाँ')"
+                searchPlaceholder="Search genre..."
+                [clearable]="true"
                 ariaLabel="Filter by genre" />
               <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/most-borrowed', 'most-borrowed-titles.csv', true, true)">
                 {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
@@ -553,10 +556,9 @@ export class ReportsComponent implements OnInit {
   readonly hoveredMostBorrowedIdx = signal<number | null>(null);
   readonly hoveredCircIdx = signal<number | null>(null);
   readonly genres = signal<string[]>(['Fiction', 'Non-Fiction', 'Technology', 'Science', 'History', 'Arts', 'Biography']);
-  readonly genreOptions = computed<PillSelectOption[]>(() => [
-    { value: '', label: 'All genres' },
-    ...this.genres().map(g => ({ value: g, label: g }))
-  ]);
+  readonly genreOptions = computed<PillSelectOption[]>(() =>
+    this.genres().map(g => ({ value: g, label: g }))
+  );
 
   fromDate = '';
   toDate = '';

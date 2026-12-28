@@ -1,17 +1,18 @@
-import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, OnInit, ViewChild, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 
 @Component({
   selector: 'app-auth-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective],
+  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent],
   template: `
     <div class="auth-wrap">
       <video
@@ -56,12 +57,20 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
         <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
         <form (ngSubmit)="submit()" class="form">
-          <label *ngIf="mode() === 'register' && tenantService.availableTenants().length > 0">
-            <span>Library</span>
-            <select [(ngModel)]="tenantSlug" name="tenantSlug" (ngModelChange)="onTenantSelect($event)">
-              <option *ngFor="let t of tenantService.availableTenants()" [value]="t.subdomain">{{ t.name }}</option>
-            </select>
-          </label>
+          <div class="field-group" *ngIf="mode() === 'register' && tenantService.availableTenants().length > 0">
+            <span class="field-label">Library</span>
+            <app-pill-select
+              [options]="tenantSelectOptions()"
+              [value]="tenantSlug"
+              (valueChange)="onTenantSelect($event)"
+              placeholder="Select library..."
+              searchPlaceholder="Search library..."
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              variant="dark-glass"
+              ariaLabel="Select library" />
+          </div>
           <div class="row-2" *ngIf="mode() === 'register'">
             <label>
               <span>First name</span>
@@ -201,7 +210,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
     .sub { margin: 0 0 18px; font-size: 13px; color: #9EB0A6; }
     .form { display: flex; flex-direction: column; gap: 14px; }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    label { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #C9D5CE; }
+    label, .field-group { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: #C9D5CE; min-width: 0; }
     input, select {
       background: rgba(8, 14, 11, 0.65);
       color: #F5F0E6;
@@ -289,7 +298,10 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
 
-  tenantSlug = 'central';
+  tenantSlug = '';
+  readonly tenantSelectOptions = computed<PillSelectOption[]>(() =>
+    this.tenantService.availableTenants().map(t => ({ value: t.subdomain, label: t.name }))
+  );
   email = '';
   password = '';
   firstName = '';
@@ -368,6 +380,11 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
         }
       });
     } else if (m === 'register') {
+      if (!this.tenantSlug) {
+        this.busy.set(false);
+        this.error.set('Please select a library.');
+        return;
+      }
       this.tenantService.setTenantSlug(this.tenantSlug, false);
       this.authService.register({
         email: this.email,

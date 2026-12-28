@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { ThemeService } from '../../core/services/theme.service';
 
 interface LoanItem {
@@ -31,7 +32,7 @@ interface PagedLoans {
 @Component({
   selector: 'app-circulation',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -51,57 +52,33 @@ interface PagedLoans {
       <form *ngIf="showIssue()" (ngSubmit)="issueLoan()" class="card form-card">
         <h3>{{ themeService.t('Borrow a book copy', 'पुस्तक की प्रति उधार दें') }}</h3>
         <div class="grid-2">
-          <div class="ac-wrap">
-            <label>
-              <span>Member</span>
-              <input
-                [(ngModel)]="memberQuery"
-                (ngModelChange)="onMemberQueryChange($event)"
-                (focus)="memberDropdownOpen.set(true)"
-                (keydown)="onMemberKeydown($event)"
-                name="mquery"
-                autocomplete="off"
-                placeholder="Type member name, email, or ID..." />
-            </label>
-            <div class="ac-dropdown" *ngIf="memberDropdownOpen() && filteredMembers().length > 0">
-              <button
-                type="button"
-                class="ac-item"
-                [class.highlighted]="i === memberActiveIdx()"
-                *ngFor="let m of filteredMembers(); let i = index"
-                (mouseenter)="memberActiveIdx.set(i)"
-                (click)="selectMember(m)">
-                <span class="ac-title">{{ m.firstName }} {{ m.lastName }}</span>
-                <span class="ac-sub">{{ m.membershipId }} · {{ m.email }}</span>
-              </button>
-            </div>
+          <div class="form-field">
+            <span class="field-label">{{ themeService.t('Member', 'सदस्य') }}</span>
+            <app-pill-select
+              [options]="memberSelectOptions()"
+              [value]="issueForm.memberId"
+              (valueChange)="issueForm.memberId = $event"
+              [placeholder]="themeService.t('Select a member...', 'सदस्य चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              searchPlaceholder="Search member..."
+              ariaLabel="Select member" />
           </div>
 
-          <div class="ac-wrap">
-            <label>
-              <span>Book</span>
-              <input
-                [(ngModel)]="bookQuery"
-                (ngModelChange)="onBookQueryChange($event)"
-                (focus)="bookDropdownOpen.set(true)"
-                (keydown)="onBookKeydown($event)"
-                name="bquery"
-                autocomplete="off"
-                placeholder="Type book title, author, or ISBN..." />
-            </label>
-            <div class="ac-dropdown" *ngIf="bookDropdownOpen() && filteredBooks().length > 0">
-              <button
-                type="button"
-                class="ac-item"
-                [class.highlighted]="i === bookActiveIdx()"
-                *ngFor="let b of filteredBooks(); let i = index"
-                (mouseenter)="bookActiveIdx.set(i)"
-                (click)="selectBook(b)">
-                <span class="ac-title">{{ b.title }}</span>
-                <span class="ac-sub">{{ b.author }} · ISBN {{ b.isbn }}</span>
-              </button>
-            </div>
-            <div class="sub" style="margin-top:4px;" *ngIf="selectedCopyHint()">{{ selectedCopyHint() }}</div>
+          <div class="form-field">
+            <span class="field-label">{{ themeService.t('Book', 'पुस्तक') }}</span>
+            <app-pill-select
+              [options]="bookSelectOptions()"
+              [value]="selectedBookId"
+              (valueChange)="onBookSelect($event)"
+              [placeholder]="themeService.t('Choose a book by title or ISBN...', 'शीर्षक या ISBN से पुस्तक चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [searchPlaceholder]="themeService.t('Search title, author, or ISBN...', 'शीर्षक या ISBN खोजें...')"
+              ariaLabel="Select book" />
+            <div class="sub" style="margin-top:2px; padding-left:4px;" *ngIf="selectedCopyHint()">{{ selectedCopyHint() }}</div>
           </div>
         </div>
         <button type="submit" class="save-btn" [disabled]="!issueForm.memberId || !issueForm.bookCopyId">Confirm borrow</button>
@@ -234,23 +211,10 @@ interface PagedLoans {
       padding: 10px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer;
     }
     .card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
-    .ac-wrap { position: relative; }
-    .ac-dropdown {
-      position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40;
-      background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #E2DFD7);
-      border-radius: 10px; max-height: 220px; overflow-y: auto;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16); padding: 4px;
-    }
-    .ac-item {
-      width: 100%; text-align: left; border: none; background: transparent;
-      padding: 8px 10px; border-radius: 8px; cursor: pointer;
-      display: flex; flex-direction: column; gap: 2px; color: var(--text-primary, #161614);
-    }
-    .ac-item:hover, .ac-item.highlighted { background: var(--bg-hover, #F1EFE9); }
-    .ac-title { font-size: 13px; font-weight: 600; }
-    .ac-sub { font-size: 11.5px; color: var(--text-muted, #78766E); }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
+    .save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    label, .form-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
+    .field-label { padding-left: 4px; }
     input { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; }
     .tabs { position: relative; display: inline-flex; background: var(--bg-surface, #F4F2ED); padding: 4px; border-radius: 10px; gap: 4px; margin-bottom: 14px; }
     .gliding-pill {
@@ -328,40 +292,22 @@ export class CirculationComponent implements OnInit, AfterViewInit {
 
   readonly members = signal<{ id: string; membershipId: string; firstName: string; lastName: string; email: string }[]>([]);
   readonly books = signal<{ id: string; title: string; author: string; isbn: string }[]>([]);
-  readonly memberQuerySig = signal('');
-  readonly bookQuerySig = signal('');
-  readonly memberDropdownOpen = signal(false);
-  readonly bookDropdownOpen = signal(false);
-  readonly memberActiveIdx = signal(0);
-  readonly bookActiveIdx = signal(0);
   readonly selectedCopyHint = signal<string | null>(null);
+  selectedBookId = '';
 
-  memberQuery = '';
-  bookQuery = '';
+  readonly memberSelectOptions = computed<PillSelectOption[]>(() =>
+    this.members().map((m) => ({
+      value: m.id,
+      label: `${m.firstName} ${m.lastName} (${m.membershipId})`
+    }))
+  );
 
-  readonly filteredMembers = computed(() => {
-    const q = this.memberQuerySig().trim().toLowerCase();
-    return this.members()
-      .filter((m) =>
-        !q ||
-        `${m.firstName} ${m.lastName}`.toLowerCase().includes(q) ||
-        m.email.toLowerCase().includes(q) ||
-        m.membershipId.toLowerCase().includes(q)
-      )
-      .slice(0, 8);
-  });
-
-  readonly filteredBooks = computed(() => {
-    const q = this.bookQuerySig().trim().toLowerCase();
-    return this.books()
-      .filter((b) =>
-        !q ||
-        b.title.toLowerCase().includes(q) ||
-        b.author.toLowerCase().includes(q) ||
-        b.isbn.toLowerCase().includes(q)
-      )
-      .slice(0, 8);
-  });
+  readonly bookSelectOptions = computed<PillSelectOption[]>(() =>
+    this.books().map((b) => ({
+      value: b.id,
+      label: `${b.title} — ${b.author} (ISBN ${b.isbn})`
+    }))
+  );
 
   issueForm = { memberId: '', bookCopyId: '' };
 
@@ -379,72 +325,16 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     });
   }
 
-  onMemberQueryChange(val: string): void {
-    this.memberQuerySig.set(val);
-    this.issueForm.memberId = '';
-    this.memberActiveIdx.set(0);
-    this.memberDropdownOpen.set(true);
-  }
-
-  onMemberKeydown(e: KeyboardEvent): void {
-    const list = this.filteredMembers();
-    if (!this.memberDropdownOpen() || list.length === 0) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      this.memberActiveIdx.update((i) => (i + 1) % list.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      this.memberActiveIdx.update((i) => (i - 1 + list.length) % list.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const item = list[this.memberActiveIdx()];
-      if (item) this.selectMember(item);
-    } else if (e.key === 'Escape') {
-      this.memberDropdownOpen.set(false);
-    }
-  }
-
-  selectMember(m: { id: string; membershipId: string; firstName: string; lastName: string; email: string }): void {
-    this.issueForm.memberId = m.id;
-    this.memberQuery = `${m.firstName} ${m.lastName} (${m.membershipId})`;
-    this.memberQuerySig.set(this.memberQuery);
-    this.memberDropdownOpen.set(false);
-  }
-
-  onBookQueryChange(val: string): void {
-    this.bookQuerySig.set(val);
+  onBookSelect(bookId: string): void {
+    this.selectedBookId = bookId;
     this.issueForm.bookCopyId = '';
-    this.selectedCopyHint.set(null);
-    this.bookActiveIdx.set(0);
-    this.bookDropdownOpen.set(true);
-  }
-
-  onBookKeydown(e: KeyboardEvent): void {
-    const list = this.filteredBooks();
-    if (!this.bookDropdownOpen() || list.length === 0) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      this.bookActiveIdx.update((i) => (i + 1) % list.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      this.bookActiveIdx.update((i) => (i - 1 + list.length) % list.length);
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const item = list[this.bookActiveIdx()];
-      if (item) this.selectBook(item);
-    } else if (e.key === 'Escape') {
-      this.bookDropdownOpen.set(false);
+    if (!bookId) {
+      this.selectedCopyHint.set(null);
+      return;
     }
-  }
-
-  selectBook(b: { id: string; title: string; author: string; isbn: string }): void {
-    this.bookQuery = `${b.title} — ${b.author}`;
-    this.bookQuerySig.set(this.bookQuery);
-    this.bookDropdownOpen.set(false);
-    this.issueForm.bookCopyId = '';
     this.selectedCopyHint.set('Checking available copies...');
 
-    this.http.get<{ id: string; barcode: string; status: string }[]>(`/api/books/${b.id}/copies`).subscribe({
+    this.http.get<{ id: string; barcode: string; status: string }[]>(`/api/books/${bookId}/copies`).subscribe({
       next: (copies) => {
         const avail = copies.find((c) => c.status === 'Available');
         if (avail) {
@@ -520,8 +410,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
         this.info.set('Book borrowed.');
         this.showIssue.set(false);
         this.issueForm = { memberId: '', bookCopyId: '' };
-        this.memberQuery = '';
-        this.bookQuery = '';
+        this.selectedBookId = '';
         this.selectedCopyHint.set(null);
         this.loadLoans();
       },

@@ -72,13 +72,18 @@ interface PagedBooks {
         <div class="grid-2">
           <label><span>{{ themeService.t('Title', 'शीर्षक') }}</span><input [(ngModel)]="newBook.title" name="title" required /></label>
           <label><span>{{ themeService.t('Author', 'लेखक') }}</span><input [(ngModel)]="newBook.author" name="author" required /></label>
-          <label><span>{{ themeService.t('Category', 'श्रेणी') }}</span>
+          <div class="form-field"><span class="field-label">{{ themeService.t('Category', 'श्रेणी') }}</span>
             <app-pill-select
               [options]="categoryOptions"
               [value]="newBook.category"
               (valueChange)="newBook.category = $event"
+              [placeholder]="themeService.t('Select category...', 'श्रेणी चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [searchPlaceholder]="themeService.t('Search category...', 'श्रेणी खोजें...')"
               ariaLabel="Book category" />
-          </label>
+          </div>
           <label><span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span><input [(ngModel)]="newBook.publisher" name="pub" /></label>
           <label><span>{{ themeService.t('Year', 'वर्ष') }}</span><input type="number" [(ngModel)]="newBook.publicationYear" name="yr" /></label>
         </div>
@@ -90,9 +95,12 @@ interface PagedBooks {
           <input [(ngModel)]="search" (ngModelChange)="loadBooks(1)" [placeholder]="themeService.t('Search title, author, or ISBN...', 'शीर्षक, लेखक या ISBN खोजें...')" />
         </div>
         <app-pill-select
-          [options]="categoryFilterOptions"
+          [options]="categoryOptions"
           [value]="categoryFilter"
           (valueChange)="categoryFilter = $event; loadBooks(1)"
+          [placeholder]="themeService.t('All categories', 'सभी श्रेणियाँ')"
+          [searchPlaceholder]="themeService.t('Search category...', 'श्रेणी खोजें...')"
+          [clearable]="true"
           ariaLabel="Filter by category" />
         <span class="total">{{ totalCount() }} {{ themeService.t('books', 'पुस्तकें') }}</span>
       </div>
@@ -216,7 +224,7 @@ interface PagedBooks {
     }
     .lookup-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    label, .form-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
     input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
     .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
     .search-box { display: flex; align-items: center; gap: 6px; background: #FFFFFF; border: 1px solid #E6E3DC; border-radius: 9px; padding: 7px 12px; width: 280px; }
@@ -299,10 +307,6 @@ interface PagedBooks {
 export class CatalogComponent implements OnInit {
   readonly categories = ['Fiction', 'Non-Fiction', 'Science', 'Technology', 'History', 'Biography', 'Philosophy', 'Arts', 'Children', 'Reference'];
   readonly categoryOptions: PillSelectOption[] = this.categories.map(c => ({ value: c, label: c }));
-  readonly categoryFilterOptions: PillSelectOption[] = [
-    { value: '', label: 'All categories' },
-    ...this.categories.map(c => ({ value: c, label: c }))
-  ];
   readonly loading = signal(true);
   readonly showAdd = signal(false);
   readonly lookingUp = signal(false);
@@ -315,7 +319,7 @@ export class CatalogComponent implements OnInit {
 
   search = '';
   categoryFilter = '';
-  newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Technology', description: '', coverUrl: '' };
+  newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: '', description: '', coverUrl: '' };
   private lastLookedUpIsbn = '';
 
   constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
@@ -477,11 +481,12 @@ export class CatalogComponent implements OnInit {
   createBook(): void {
     this.error.set(null);
     this.info.set(null);
-    this.http.post<BookItem>('/api/books', this.newBook).subscribe({
+    const payload = { ...this.newBook, category: this.newBook.category || 'General' };
+    this.http.post<BookItem>('/api/books', payload).subscribe({
       next: () => {
         this.info.set('Book added to catalogue.');
         this.showAdd.set(false);
-        this.newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Technology', description: '', coverUrl: '' };
+        this.newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: '', description: '', coverUrl: '' };
         this.loadBooks(1);
       },
       error: (err) => {

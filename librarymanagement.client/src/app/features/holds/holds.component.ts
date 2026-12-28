@@ -6,6 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
+import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 
 interface HoldItem {
   id: string;
@@ -39,7 +40,7 @@ interface MemberOption {
 @Component({
   selector: 'app-holds',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -59,25 +60,34 @@ interface MemberOption {
       <form *ngIf="showPlace()" (ngSubmit)="placeHold()" class="card form-card">
         <h3>{{ themeService.t('Place a hold', 'आरक्षण करें') }}</h3>
         <div class="grid-2">
-          <label>
-            <span>{{ themeService.t('Select book', 'पुस्तक चुनें') }}</span>
-            <select [(ngModel)]="selectedBookId" name="bid" required>
-              <option value="">{{ themeService.t('Choose a book by title or ISBN...', 'शीर्षक या ISBN से पुस्तक चुनें...') }}</option>
-              <option *ngFor="let b of books()" [value]="b.id">
-                {{ b.title }} — {{ b.author }} (ISBN {{ b.isbn }})
-              </option>
-            </select>
-          </label>
+          <div class="form-field">
+            <span class="field-label">{{ themeService.t('Select book', 'पुस्तक चुनें') }}</span>
+            <app-pill-select
+              [options]="bookSelectOptions()"
+              [value]="selectedBookId"
+              (valueChange)="selectedBookId = $event"
+              [placeholder]="themeService.t('Choose a book by title or ISBN...', 'शीर्षक या ISBN से पुस्तक चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [searchPlaceholder]="themeService.t('Search title, author, or ISBN...', 'शीर्षक या ISBN खोजें...')"
+              ariaLabel="Select book" />
+          </div>
 
-          <label *ngIf="authService.hasPermission('holds.manage')">
-            <span>Member</span>
-            <select [(ngModel)]="selectedMemberId" name="mid">
-              <option value="">Select a member...</option>
-              <option *ngFor="let m of members()" [value]="m.id">
-                {{ m.firstName }} {{ m.lastName }} ({{ m.membershipId }})
-              </option>
-            </select>
-          </label>
+          <div class="form-field" *ngIf="authService.hasPermission('holds.manage')">
+            <span class="field-label">{{ themeService.t('Member', 'सदस्य') }}</span>
+            <app-pill-select
+              [options]="memberSelectOptions()"
+              [value]="selectedMemberId"
+              (valueChange)="selectedMemberId = $event"
+              [placeholder]="themeService.t('Select a member...', 'सदस्य चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              searchPlaceholder="Search member..."
+              ariaLabel="Select member" />
+          </div>
         </div>
 
         <button type="submit" class="save-btn" [disabled]="!selectedBookId">Confirm hold</button>
@@ -174,9 +184,10 @@ interface MemberOption {
     .section-title { margin: 0 0 12px; font-size: 16px; color: #161614; }
     .catalog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .inline-search { border: 1px solid #E2DFD7; border-radius: 9px; padding: 6px 10px; font-size: 13px; width: 240px; outline: none; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
     .book-select-label { margin-bottom: 14px; }
-    label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #3A3934; }
+    label, .form-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
+    .field-label { padding-left: 4px; }
     input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
     .holds-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .holds-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
@@ -214,6 +225,20 @@ export class HoldsComponent implements OnInit {
   bookFilter = '';
   selectedBookId = '';
   selectedMemberId = '';
+
+  readonly bookSelectOptions = computed<PillSelectOption[]>(() =>
+    this.books().map(b => ({
+      value: b.id,
+      label: `${b.title} — ${b.author} (ISBN ${b.isbn})`
+    }))
+  );
+
+  readonly memberSelectOptions = computed<PillSelectOption[]>(() =>
+    this.members().map(m => ({
+      value: m.id,
+      label: `${m.firstName} ${m.lastName} (${m.membershipId})`
+    }))
+  );
 
   readonly visibleHolds = computed(() => {
     if (this.authService.hasPermission('holds.manage')) {
@@ -294,6 +319,7 @@ export class HoldsComponent implements OnInit {
         this.info.set('Hold placed.');
         this.showPlace.set(false);
         this.selectedBookId = '';
+        this.selectedMemberId = '';
         this.loadHolds();
       },
       error: (err) => this.error.set(err?.error?.detail || 'Could not place hold.')

@@ -161,8 +161,11 @@ import { ThemeService } from '../../core/services/theme.service';
             <span class="chevron" [class.rotated]="openMenu() === 'profile'">⌄</span>
           </button>
 
-          <div class="origin-menu" [class.open]="openMenu() === 'profile'">
-            <div class="menu-title">{{ displayName() }}</div>
+          <div class="origin-menu profile-menu" [class.open]="openMenu() === 'profile'" (click)="$event.stopPropagation()">
+            <div class="profile-menu-head">
+              <div class="menu-title">{{ displayName() }}</div>
+              <div class="profile-menu-role" *ngIf="authService.isAuthenticated()">{{ authService.roleLabel() }}</div>
+            </div>
             <a
               *ngIf="!authService.isAuthenticated()"
               routerLink="/login"
@@ -173,9 +176,12 @@ import { ThemeService } from '../../core/services/theme.service';
             <button
               *ngIf="authService.isAuthenticated()"
               type="button"
-              class="menu-item menu-btn"
+              class="menu-item menu-btn signout-btn"
               (click)="signOut()">
-              {{ themeService.t('Sign out', 'साइन आउट') }}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+              </svg>
+              <span>{{ themeService.t('Sign out', 'साइन आउट') }}</span>
             </button>
           </div>
         </div>
@@ -346,6 +352,40 @@ import { ThemeService } from '../../core/services/theme.service';
       transform: scale(1) translateY(0);
       opacity: 1;
       pointer-events: auto;
+    }
+    .profile-menu {
+      width: max-content !important;
+      min-width: 196px !important;
+      max-width: calc(100vw - 24px);
+      z-index: 55;
+      padding: 8px;
+      border-radius: 14px;
+    }
+    .profile-menu-head {
+      padding: 4px 10px 8px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--border-color, #ECEAE4);
+    }
+    .profile-menu-head .menu-title {
+      padding: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 220px;
+    }
+    .profile-menu-role {
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-muted, #78766E);
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+    .signout-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      white-space: nowrap;
     }
     .menu-title {
       font-size: 11px;

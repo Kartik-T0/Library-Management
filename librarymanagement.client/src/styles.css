@@ -151,7 +151,10 @@ input:focus, select:focus, textarea:focus {
 :root[data-theme="dark"] .name,
 :root[data-theme="dark"] .detail-value,
 :root[data-theme="dark"] td,
-:root[data-theme="dark"] label {
+:root[data-theme="dark"] label,
+:root[data-theme="dark"] .form-field,
+:root[data-theme="dark"] .filter-label,
+:root[data-theme="dark"] .field-label {
   color: var(--text-primary) !important;
 }
 
@@ -534,10 +537,12 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-/* Global themed scrollbars */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) transparent;
+/* Global themed scrollbars (only use scrollbar-width fallback when ::-webkit-scrollbar is unsupported so Chromium hides arrow buttons) */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
 }
 
 *::-webkit-scrollbar {
@@ -679,6 +684,8 @@ input[type="number"] {
 :root[data-font-size="small"] .book-title { font-size: 12px !important; }
 :root[data-font-size="small"] th,
 :root[data-font-size="small"] label,
+:root[data-font-size="small"] .filter-label,
+:root[data-font-size="small"] .field-label,
 :root[data-font-size="small"] .subtitle,
 :root[data-font-size="small"] .sub,
 :root[data-font-size="small"] .t-sub,
@@ -708,6 +715,8 @@ input[type="number"] {
 :root[data-font-size="large"] .book-title { font-size: 15px !important; }
 :root[data-font-size="large"] th,
 :root[data-font-size="large"] label,
+:root[data-font-size="large"] .filter-label,
+:root[data-font-size="large"] .field-label,
 :root[data-font-size="large"] .subtitle,
 :root[data-font-size="large"] .sub,
 :root[data-font-size="large"] .t-sub,
