@@ -3,6 +3,10 @@
   "outputDirectory": "dist/librarymanagement.client/browser",
   "rewrites": [
     {
+      "source": "/api/(.*)",
+      "destination": "https://library-mgmt-api.azurewebsites.net/api/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
