@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://library-mgmt-api.azurewebsites.net/api/$1"
+      "destination": "https://library-mgmt-api-fngsfhgqhxd8fkhe.indonesiacentral-01.azurewebsites.net/api/$1"
     },
     {
       "source": "/(.*)",
