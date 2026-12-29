@@ -162,6 +162,7 @@ interface PagedAuditResponse {
           <div class="duration-ticks">
             <span
               *ngFor="let m of months; let i = index"
+              [style.left.%]="(i / 11) * 100"
               [class.active]="i >= startMonthIdx && i <= endMonthIdx"
               (click)="selectSingleMonth(i)">
               {{ m.shortLabel }}
@@ -296,17 +297,18 @@ interface PagedAuditResponse {
     .month-range-box { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; margin-top: 12px; border-radius: 10px; background: var(--bg-surface); border: 1px solid var(--border-color); }
     .duration-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; color: var(--text-muted); }
     .duration-badge { background: #122B22; color: #D9F2B4; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
-    .duration-slider-wrap { position: relative; height: 20px; display: flex; align-items: center; }
+    .duration-slider-wrap { position: relative; height: 20px; margin: 2px 12px 0; display: flex; align-items: center; }
     .duration-track { position: relative; width: 100%; height: 7px; border-radius: 999px; background: var(--border-color, #E2DFD7); overflow: hidden; }
     .duration-fill { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: linear-gradient(90deg, #2E6F52 0%, #A5C98E 100%); transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
-    .duration-thumb { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: #122B22; border: 2px solid #D9F2B4; box-shadow: 0 2px 8px rgba(18, 43, 34, 0.35); transform: translate(-50%, -50%); transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease, box-shadow 0.16s ease; pointer-events: none; z-index: 5; }
+    .duration-thumb { position: absolute; top: 50%; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #122B22; border: 2px solid #D9F2B4; box-shadow: 0 2px 8px rgba(18, 43, 34, 0.35); transform: translate(-50%, -50%); transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease, box-shadow 0.16s ease; pointer-events: none; z-index: 5; }
     .duration-slider-wrap:hover .duration-thumb { transform: translate(-50%, -50%) scale(1.18); box-shadow: 0 0 0 5px rgba(165, 201, 142, 0.28); }
-    .duration-range.dual-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: transparent !important; border: none !important; box-shadow: none !important; pointer-events: none; -webkit-appearance: none; appearance: none; }
+    .duration-range.dual-range { position: absolute; top: 0; bottom: 0; left: -10px; width: calc(100% + 20px); height: 100%; margin: 0; background: transparent !important; border: none !important; box-shadow: none !important; pointer-events: none; -webkit-appearance: none; appearance: none; }
     .duration-range.dual-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; pointer-events: auto; cursor: grab; opacity: 0; }
     .duration-range.dual-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; border: none; pointer-events: auto; cursor: grab; opacity: 0; }
-    .duration-ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-muted, #78766E); padding: 0 2px; }
-    .duration-ticks span { cursor: pointer; transition: color 0.18s ease, font-weight 0.18s ease; user-select: none; }
+    .duration-ticks { position: relative; height: 15px; margin: 0 12px; font-size: 10px; color: var(--text-muted, #78766E); }
+    .duration-ticks span { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; cursor: pointer; transition: color 0.18s ease, font-weight 0.18s ease; user-select: none; }
     .duration-ticks span.active { color: #2E6F52; font-weight: 700; }
+    :host-context([data-theme="dark"]) .duration-ticks span.active { color: #9FD6AC; }
     .filter-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
     .mini-btn, .page-btn, .close-btn { border: 1px solid var(--border-color); background: var(--bg-surface); color: var(--text-primary); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
     .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }

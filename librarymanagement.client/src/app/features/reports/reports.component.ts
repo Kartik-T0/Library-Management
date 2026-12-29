@@ -118,7 +118,7 @@ const PIE_COLORS = [
           <div class="stat-sub">{{ themeService.t('Excluding lost copies', 'खोई हुई प्रतियाँ छोड़कर') }}</div>
         </div>
         <div class="stat-card" appVelocityTilt [maxTilt]="3.5">
-          <div class="stat-label">{{ themeService.t('Copies on loan', 'उधार दी गई प्रतियाँ') }}</div>
+          <div class="stat-label">{{ themeService.t('Copies on borrow', 'उधार दी गई प्रतियाँ') }}</div>
           <div class="stat-value">{{ c.copiesOnLoan }}</div>
           <div class="stat-sub">{{ c.overdueBorrows }} {{ themeService.t('overdue now', 'अतिदेय') }}</div>
         </div>
@@ -140,7 +140,7 @@ const PIE_COLORS = [
           <div class="card-head">
             <div>
               <h3>{{ themeService.t('Borrows', 'उधार') }} ({{ granularityLabel() }})</h3>
-              <p class="muted">{{ themeService.t('Loans issued per', 'प्रति') }} {{ granularityUnit() }} · {{ themeService.t('Total', 'कुल') }} {{ totalBorrows() }}</p>
+              <p class="muted">{{ themeService.t('Borrows issued per', 'प्रति') }} {{ granularityUnit() }} · {{ themeService.t('Total', 'कुल') }} {{ totalBorrows() }}</p>
             </div>
             <button type="button" class="mini-btn" (click)="exportCsv('/api/reports/borrows-per-month', 'borrows-per-month.csv', true, false)">
               {{ themeService.t('Export CSV', 'CSV निर्यात करें') }}
@@ -333,7 +333,7 @@ const PIE_COLORS = [
           <div class="card-head">
             <div>
               <h3>{{ themeService.t('Collection circulation mix', 'संग्रह परिसंचरण विवरण') }}</h3>
-              <p class="muted">{{ themeService.t('Available vs. on loan vs. overdue', 'उपलब्ध बनाम उधार बनाम अतिदेय') }}</p>
+              <p class="muted">{{ themeService.t('Available vs. on borrow vs. overdue', 'उपलब्ध बनाम उधार बनाम अतिदेय') }}</p>
             </div>
           </div>
           <div class="pie-wrap">
@@ -588,7 +588,7 @@ export class ReportsComponent implements OnInit {
     const availableOrOther = Math.max(0, c.totalCopies - c.copiesOnLoan);
     return this.buildPieSlices([
       { label: 'Available / other', value: availableOrOther, color: '#26654A' },
-      { label: 'On loan (on time)', value: onLoanOnTime, color: '#C89B54' },
+      { label: 'On borrow (on time)', value: onLoanOnTime, color: '#C89B54' },
       { label: 'Overdue borrows', value: c.overdueBorrows, color: '#C45A3B' }
     ].filter(x => x.value > 0));
   });

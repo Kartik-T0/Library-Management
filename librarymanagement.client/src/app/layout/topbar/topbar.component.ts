@@ -64,7 +64,13 @@ import { ThemeService } from '../../core/services/theme.service';
                     aria-label="Announcement duration in days" />
                 </div>
                 <div class="duration-ticks">
-                  <span *ngFor="let d of [1,2,3,4,5,6,7]" [class.active]="annDurationDays === d">{{ d }}d</span>
+                  <span
+                    *ngFor="let d of [1,2,3,4,5,6,7]"
+                    [style.left.%]="((d - 1) / 6) * 100"
+                    [class.active]="annDurationDays === d"
+                    (click)="annDurationDays = d">
+                    {{ d }}d
+                  </span>
                 </div>
               </div>
               <button type="submit" class="ann-btn" [disabled]="postingAnn()">{{ postingAnn() ? 'Posting...' : 'Post announcement' }}</button>
@@ -348,151 +354,31 @@ import { ThemeService } from '../../core/services/theme.service';
       pointer-events: none;
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
     }
-    .origin-menu.open {
-      transform: scale(1) translateY(0);
-      opacity: 1;
-      pointer-events: auto;
-    }
-    .profile-menu {
-      width: max-content !important;
-      min-width: 196px !important;
-      max-width: calc(100vw - 24px);
-      z-index: 55;
-      padding: 8px;
-      border-radius: 14px;
-    }
-    .profile-menu-head {
-      padding: 4px 10px 8px;
-      margin-bottom: 4px;
-      border-bottom: 1px solid var(--border-color, #ECEAE4);
-    }
-    .profile-menu-head .menu-title {
-      padding: 0;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 220px;
-    }
-    .profile-menu-role {
-      font-size: 11.5px;
-      font-weight: 500;
-      color: var(--text-muted, #78766E);
-      margin-top: 2px;
-      white-space: nowrap;
-    }
-    .signout-btn {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 600;
-      white-space: nowrap;
-    }
-    .menu-title {
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--text-muted, #78766E);
-      padding: 6px 10px;
-    }
-    .menu-item {
-      font-size: 13px;
-      color: var(--text-primary, #1C1B18);
-      padding: 8px 10px;
-      border-radius: 8px;
-      cursor: pointer;
-    }
+    .origin-menu.open { transform: scale(1) translateY(0); opacity: 1; pointer-events: auto; }
+    .profile-menu { width: max-content !important; min-width: 196px !important; max-width: calc(100vw - 24px); z-index: 55; padding: 8px; border-radius: 14px; }
+    .profile-menu-head { padding: 4px 10px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--border-color, #ECEAE4); }
+    .profile-menu-head .menu-title { padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+    .profile-menu-role { font-size: 11.5px; font-weight: 500; color: var(--text-muted, #78766E); margin-top: 2px; white-space: nowrap; }
+    .signout-btn { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+    .menu-title { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted, #78766E); padding: 6px 10px; }
+    .menu-item { font-size: 13px; color: var(--text-primary, #1C1B18); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
     .menu-item:hover { background: var(--bg-hover, #F4F2ED); }
     .menu-link { display: block; text-decoration: none; }
-    .menu-btn {
-      width: 100%;
-      text-align: left;
-      border: none;
-      background: transparent;
-      font-family: inherit;
-    }
-    .duration-box {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 8px 10px;
-      border-radius: 9px;
-      background: var(--bg-surface, #FAF9F6);
-      border: 1px solid var(--border-color, #E2DFD7);
-    }
-    .duration-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 11.5px;
-      font-weight: 600;
-      color: var(--text-muted, #6E6C64);
-    }
-    .duration-badge {
-      background: #122B22;
-      color: #D9F2B4;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .duration-slider-wrap {
-      position: relative;
-      height: 20px;
-      display: flex;
-      align-items: center;
-    }
-    .duration-track {
-      width: 100%;
-      height: 7px;
-      border-radius: 999px;
-      background: var(--border-color, #E2DFD7);
-      overflow: hidden;
-    }
-    .duration-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #2E6F52 0%, #A5C98E 100%);
-      transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-    .duration-thumb {
-      position: absolute;
-      top: 50%;
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      background: #122B22;
-      border: 2px solid #D9F2B4;
-      box-shadow: 0 2px 8px rgba(18, 43, 34, 0.35);
-      transform: translate(-50%, -50%);
-      transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease, box-shadow 0.16s ease;
-      pointer-events: none;
-    }
-    .duration-slider-wrap:hover .duration-thumb,
-    .duration-slider-wrap:active .duration-thumb {
-      transform: translate(-50%, -50%) scale(1.18);
-      box-shadow: 0 0 0 5px rgba(165, 201, 142, 0.28);
-    }
-    .duration-range {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      margin: 0;
-      opacity: 0;
-      cursor: grab;
-    }
+    .menu-btn { width: 100%; text-align: left; border: none; background: transparent; font-family: inherit; }
+    .duration-box { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 9px; background: var(--bg-surface, #FAF9F6); border: 1px solid var(--border-color, #E2DFD7); }
+    .duration-head { display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; font-weight: 600; color: var(--text-muted, #6E6C64); }
+    .duration-badge { background: #122B22; color: #D9F2B4; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1); }
+    .duration-slider-wrap { position: relative; height: 20px; margin: 2px 10px 0; display: flex; align-items: center; }
+    .duration-track { width: 100%; height: 7px; border-radius: 999px; background: var(--border-color, #E2DFD7); overflow: hidden; }
+    .duration-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #2E6F52 0%, #A5C98E 100%); transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1); }
+    .duration-thumb { position: absolute; top: 50%; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; background: #122B22; border: 2px solid #D9F2B4; box-shadow: 0 2px 8px rgba(18, 43, 34, 0.35); transform: translate(-50%, -50%); transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.16s ease, box-shadow 0.16s ease; pointer-events: none; }
+    .duration-slider-wrap:hover .duration-thumb, .duration-slider-wrap:active .duration-thumb { transform: translate(-50%, -50%) scale(1.18); box-shadow: 0 0 0 5px rgba(165, 201, 142, 0.28); }
+    .duration-range { position: absolute; top: 0; bottom: 0; left: -8px; width: calc(100% + 16px); height: 100%; margin: 0; opacity: 0; cursor: grab; }
     .duration-range:active { cursor: grabbing; }
-    .duration-ticks {
-      display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      color: var(--text-muted, #78766E);
-      padding: 0 2px;
-    }
-    .duration-ticks span { transition: color 0.18s ease, font-weight 0.18s ease; }
+    .duration-ticks { position: relative; height: 15px; margin: 0 10px; font-size: 10px; color: var(--text-muted, #78766E); }
+    .duration-ticks span { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; cursor: pointer; user-select: none; transition: color 0.18s ease, font-weight 0.18s ease; }
     .duration-ticks span.active { color: #2E6F52; font-weight: 700; }
+    :host-context([data-theme="dark"]) .duration-ticks span.active { color: #9FD6AC; }
   `]
 })
 export class TopbarComponent implements OnInit {

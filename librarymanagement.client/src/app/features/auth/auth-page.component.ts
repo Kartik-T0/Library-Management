@@ -34,7 +34,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
       <div class="auth-bg-overlay" aria-hidden="true"></div>
       <div class="auth-card">
         <div class="brand-row">
-          <div class="brand-badge">folio.</div>
+          <div class="brand-badge">Ashlib</div>
           <span class="tenant-pill">{{ mode() === 'register' ? (selectedTenantName() || 'Select library') : 'Library Workspace' }}</span>
         </div>
 

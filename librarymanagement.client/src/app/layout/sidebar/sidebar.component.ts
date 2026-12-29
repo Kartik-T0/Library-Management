@@ -18,7 +18,7 @@ import { ThemeService } from '../../core/services/theme.service';
           </svg>
         </div>
         <div class="brand-text">
-          <span class="brand-name">folio.</span>
+          <span class="brand-name">Ashlib</span>
           <span class="brand-sub">LIBRARY STUDIO</span>
         </div>
       </div>
