@@ -21,6 +21,7 @@ interface MemberItem {
   status: string;
   role?: string;
   expiresOnUtc: string;
+  isDeleted: boolean;
 }
 
 interface PagedMembers {
@@ -40,7 +41,7 @@ interface PagedMembers {
         <div>
           <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Directory', 'निर्देशिका') }}</div>
           <h1>{{ selfServiceOnly() ? themeService.t('My profile', 'मेरी प्रोफ़ाइल') : themeService.t('Library members', 'पुस्तकालय सदस्य') }}</h1>
-          <p class="subtitle">{{ themeService.t('Manage memberships, statuses, and reader profiles — click any member to edit details.', 'सदस्यता, स्थिति और पाठक प्रोफ़ाइल प्रबंधित करें — विवरण संपादित करने के लिए किसी भी सदस्य पर क्लिक करें।') }}</p>
+          <p class="subtitle">{{ themeService.t('Manage memberships and reader profiles — click any member to edit details.', 'सदस्यता और पाठक प्रोफ़ाइल प्रबंधित करें — विवरण संपादित करने के लिए किसी भी सदस्य पर क्लिक करें।') }}</p>
         </div>
         <button *ngIf="!selfServiceOnly()" type="button" appMagnetic class="add-btn" (click)="showCreate.set(!showCreate())">
           {{ showCreate() ? themeService.t('Close', 'बंद करें') : themeService.t('+ New member', '+ नया सदस्य') }}
@@ -293,6 +294,10 @@ interface PagedMembers {
       <!-- Staff member directory -->
       <div *ngIf="!selfServiceOnly()" class="card">
         <div class="toolbar">
+          <div class="role-filter-pills">
+            <button type="button" class="filter-pill" [class.active]="!showDeleted()" (click)="setShowDeleted(false)">{{ themeService.t('Active', 'सक्रिय') }}</button>
+            <button type="button" class="filter-pill" [class.active]="showDeleted()" (click)="setShowDeleted(true)">{{ themeService.t('Deleted', 'हटाए गए') }}</button>
+          </div>
           <div class="search-box">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted,#78766E);flex-shrink:0;" aria-hidden="true">
               <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
@@ -331,48 +336,22 @@ interface PagedMembers {
                 <span class="role-pill" [ngClass]="(m.role || 'Member').toLowerCase()">{{ formatRole(m.role) }}</span>
               </td>
               <td data-label="Status">
-                <span class="status-pill" [ngClass]="m.status.toLowerCase()">• {{ m.status }}</span>
+                <span class="status-pill" [ngClass]="m.isDeleted ? 'deleted' : m.status.toLowerCase()">• {{ m.isDeleted ? 'Deleted' : m.status }}</span>
               </td>
               <td class="actions" (click)="$event.stopPropagation()">
                 <div class="actions-wrap">
-                <button
-                  *ngIf="canEditMember(m)"
-                  type="button"
-                  class="mini-btn"
-                  (click)="openEditMember(m)">
-                  {{ themeService.t('Edit', 'संपादित करें') }}
-                </button>
-                <button
-                  *ngIf="m.status === 'Active'"
-                  type="button"
-                  class="mini-btn"
-                  (click)="setStatus(m.id, 'Suspended')">
-                  Suspend
-                </button>
-                <button
-                  *ngIf="m.status === 'Suspended'"
-                  type="button"
-                  class="mini-btn"
-                  (click)="setStatus(m.id, 'Active')">
-                  Reactivate
-                </button>
                 <button
                   type="button"
                   class="mini-btn"
                   (click)="openHistory(m)">
                   History
                 </button>
-                <app-hold-button
-                  *ngIf="m.status !== 'Deactivated'"
-                  label="Hold to deactivate"
-                  confirmedLabel="✓ Deactivated"
-                  (confirmedAction)="setStatus(m.id, 'Deactivated')" />
                 <button
                   *ngIf="canDeleteMember(m)"
                   type="button"
                   class="mini-btn warn"
                   (click)="confirmDelete(m, false)">
-                  Delete
+                  {{ m.isDeleted ? themeService.t('Delete permanently', 'स्थायी रूप से हटाएं') : themeService.t('Delete', 'हटाएं') }}
                 </button>
                 </div>
               </td>
@@ -548,20 +527,24 @@ interface PagedMembers {
         <div class="modal-card delete-modal" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <div>
-              <h2>Delete {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
+              <h2>{{ dt.member.isDeleted && !dt.isSelf ? 'Permanently delete' : 'Delete' }} {{ dt.isSelf ? 'your profile' : dt.member.firstName + ' ' + dt.member.lastName }}?</h2>
             </div>
             <button type="button" class="close-btn" (click)="deleteTarget.set(null)">✕</button>
           </div>
-          <ul class="delete-points">
+          <ul class="delete-points" *ngIf="dt.isSelf || dt.member.isDeleted; else softDeleteDetails">
             <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Any borrowed or reserved books are marked available again.</li>
+            <li>Unreturned books and unpaid fines must be resolved before permanent deletion.</li>
+            <li>Reserved copies are released when the profile is permanently deleted.</li>
             <li>This action cannot be undone.</li>
           </ul>
+          <ng-template #softDeleteDetails>
+            <p class="delete-points">The member will be removed from the active directory. You can find them under Deleted and permanently delete them later.</p>
+          </ng-template>
           <div class="delete-actions">
             <app-hold-button
               class="delete-hold-btn"
-              label="Hold to permanently delete"
-              confirmedLabel="✓ Deleting..."
+              [label]="dt.isSelf || dt.member.isDeleted ? 'Hold to permanently delete' : 'Hold to delete'"
+              [confirmedLabel]="dt.isSelf || dt.member.isDeleted ? '✓ Permanently deleting...' : '✓ Deleting...'"
               (confirmedAction)="executeDelete()" />
           </div>
         </div>
@@ -612,6 +595,7 @@ interface PagedMembers {
     .status-pill.active { background: #E8F5EC; color: #1E6F43; }
     .status-pill.suspended { background: #FDF1E6; color: #B45309; }
     .status-pill.deactivated, .status-pill.expired { background: #FCECE8; color: #C24124; }
+    .status-pill.deleted { background: #ECEAE4; color: #6E6C64; }
     .role-pill { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--bg-surface, #F3F1EC); color: var(--text-muted, #6E6C64); border: 1px solid var(--border-color, #E2DFD7); white-space: nowrap; display: inline-flex; align-items: center; }
     .role-pill.tenantadmin { background: rgba(197, 155, 87, 0.18); color: #A67C3E; border-color: rgba(197, 155, 87, 0.36); }
     .role-pill.librarian { background: rgba(59, 130, 246, 0.14); color: #2563EB; border-color: rgba(59, 130, 246, 0.3); }
@@ -659,6 +643,7 @@ export class MembersComponent implements OnInit {
   readonly selfServiceOnly = signal(false);
   readonly showCreate = signal(false);
   readonly members = signal<MemberItem[]>([]);
+  readonly showDeleted = signal(false);
   readonly totalCount = signal(0);
   readonly page = signal(1);
   readonly pageSize = 20;
@@ -700,14 +685,20 @@ export class MembersComponent implements OnInit {
     this.loadMembers(1);
   }
 
+  setShowDeleted(show: boolean): void {
+    this.showDeleted.set(show);
+    this.loadMembers(1);
+  }
+
   loadMembers(page: number): void {
     const safePage = Math.max(1, page);
     this.page.set(safePage);
     this.loading.set(true);
     this.error.set(null);
     const roleParam = this.roleFilter() ? `&role=${encodeURIComponent(this.roleFilter())}` : '';
+    const deletedParam = this.showDeleted() ? '&includeDeleted=true' : '';
     this.http
-      .get<PagedMembers>(`/api/members?search=${encodeURIComponent(this.search)}&page=${safePage}&pageSize=${this.pageSize}${roleParam}`)
+      .get<PagedMembers>(`/api/members?search=${encodeURIComponent(this.search)}&page=${safePage}&pageSize=${this.pageSize}${roleParam}${deletedParam}`)
       .subscribe({
         next: (res) => {
           this.selfServiceOnly.set(false);
@@ -806,13 +797,6 @@ export class MembersComponent implements OnInit {
         this.creatingMember.set(false);
         this.error.set(err?.error?.error || 'Could not create account.');
       }
-    });
-  }
-
-  setStatus(id: string, status: string): void {
-    this.http.patch<MemberItem>(`/api/members/${id}/status`, { status }).subscribe({
-      next: () => this.loadMembers(1),
-      error: (err) => this.error.set(err?.error?.error || 'Could not update status.')
     });
   }
 
@@ -945,20 +929,15 @@ export class MembersComponent implements OnInit {
         if (target.isSelf) {
           this.auth.clearTokens();
         } else {
-          this.info.set('Member profile and all associated data permanently deleted.');
+          this.info.set(target.member.isDeleted
+            ? 'Member profile and all associated data permanently deleted.'
+            : 'Member moved to deleted members.');
           this.loadMembers(1);
         }
       },
       error: (err) => {
         this.deleting.set(false);
-        this.deleteTarget.set(null);
-        if (err?.status === 404 && !target.isSelf) {
-          this.members.update((list) => list.filter((m) => m.id !== target.member.id));
-          this.info.set('Member profile was already deleted and has been removed from the list.');
-          this.loadMembers(1);
-          return;
-        }
-        this.error.set(err?.error?.detail || 'Could not delete profile.');
+        this.error.set(err?.error?.detail || err?.error?.error || 'Could not delete profile.');
       }
     });
   }

@@ -16,10 +16,11 @@ public class MembersController(IMemberService memberService) : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string? role = null,
+        [FromQuery] bool includeDeleted = false,
         CancellationToken ct = default)
     {
         var canManageRoles = User.HasClaim(Permissions.ClaimType, Permissions.TenantManage);
-        var result = await memberService.SearchAsync(search, page, pageSize, role, canManageRoles, ct);
+        var result = await memberService.SearchAsync(search, page, pageSize, role, canManageRoles, ct, includeDeleted);
         return result.Succeeded
             ? Ok(result.Data)
             : StatusCode(result.StatusCode, new { error = result.Error });
@@ -72,7 +73,7 @@ public class MembersController(IMemberService memberService) : ControllerBase
     public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
     {
         var canManageRoles = User.HasClaim(Permissions.ClaimType, Permissions.TenantManage);
-        var result = await memberService.DeleteCompletelyAsync(id, ct, canManageRoles);
+        var result = await memberService.DeleteAsync(id, ct, canManageRoles);
         return result.Succeeded ? NoContent() : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 }

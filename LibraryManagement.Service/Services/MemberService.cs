@@ -319,12 +319,14 @@ public class MemberService(
         int pageSize = 20,
         string? roleFilter = null,
         bool callerCanManageRoles = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool includeDeleted = false)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var query = db.Members.AsNoTracking();
+        query = query.Where(m => m.IsDeleted == includeDeleted);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim().ToLower();
@@ -632,10 +634,49 @@ public class MemberService(
         return ServiceResult<bool>.Ok(true);
     }
 
+    public async Task<ServiceResult<bool>> DeleteAsync(
+        Guid memberId,
+        CancellationToken ct = default,
+        bool callerCanManageRoles = true)
+    {
+        var member = await db.Members.FirstOrDefaultAsync(m => m.Id == memberId, ct);
+        if (member is null)
+        {
+            return ServiceResult<bool>.Fail("Member not found.", 404);
+        }
+
+        if (!callerCanManageRoles && member.UserId is Guid targetUid)
+        {
+            var targetIsStaff = await (
+                from ur in db.UserRoles.AsNoTracking()
+                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where ur.UserId == targetUid
+                      && (r.Name == RoleNames.TenantAdmin || r.Name == RoleNames.Librarian)
+                select ur.RoleId
+            ).AnyAsync(ct);
+
+            if (targetIsStaff)
+            {
+                return ServiceResult<bool>.Fail("Only a Tenant Admin can delete a Librarian or Admin account.", 403);
+            }
+        }
+
+        if (member.IsDeleted)
+        {
+            return await DeleteCompletelyAsync(memberId, ct, callerCanManageRoles);
+        }
+
+        member.IsDeleted = true;
+        member.DeletedAtUtc = DateTime.UtcNow;
+        member.UpdatedAtUtc = DateTime.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<bool>.Ok(true);
+    }
+
     public async Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default)
     {
         var member = await db.Members.AsNoTracking().FirstOrDefaultAsync(m => m.Id == memberId, ct);
-        if (member is null || member.Status != MemberStatus.Active || member.ExpiresOnUtc <= DateTime.UtcNow)
+        if (member is null || member.IsDeleted || member.Status != MemberStatus.Active || member.ExpiresOnUtc <= DateTime.UtcNow)
         {
             return false;
         }
@@ -693,5 +734,7 @@ public class MemberService(
         m.ExpiresOnUtc,
         m.CreatedAtUtc,
         m.UpdatedAtUtc,
-        role);
+        role,
+        m.IsDeleted,
+        m.DeletedAtUtc);
 }

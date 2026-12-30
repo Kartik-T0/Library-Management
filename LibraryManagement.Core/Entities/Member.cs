@@ -14,6 +14,8 @@ public class Member : ITenantOwned
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
     public MemberStatus Status { get; set; } = MemberStatus.Active;
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedAtUtc { get; set; }
     public DateTime JoinedOnUtc { get; set; } = DateTime.UtcNow;
     public DateTime ExpiresOnUtc { get; set; } = DateTime.UtcNow.AddYears(1);
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

@@ -16,7 +16,9 @@ public record MemberResponse(
     DateTime ExpiresOnUtc,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,
-    string Role = "Member");
+    string Role = "Member",
+    bool IsDeleted = false,
+    DateTime? DeletedAtUtc = null);
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
@@ -105,11 +107,12 @@ public interface IMemberService
     Task<ServiceResult<MemberResponse>> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default, bool callerCanManageRoles = true);
     Task<ServiceResult<MemberResponse>> SetStatusAsync(Guid id, MemberStatus status, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> GetByIdAsync(Guid id, CancellationToken ct = default);
-    Task<ServiceResult<PagedResult<MemberResponse>>> SearchAsync(string? search, int page = 1, int pageSize = 20, string? roleFilter = null, bool callerCanManageRoles = false, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<MemberResponse>>> SearchAsync(string? search, int page = 1, int pageSize = 20, string? roleFilter = null, bool callerCanManageRoles = false, CancellationToken ct = default, bool includeDeleted = false);
     Task<ServiceResult<MemberResponse>> GetOwnProfileAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> UpdateOwnProfileAsync(Guid userId, UpdateOwnProfileRequest request, CancellationToken ct = default);
     Task<ServiceResult<bool>> DeleteOwnProfileAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> LinkUserAsync(Guid memberId, Guid userId, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteAsync(Guid memberId, CancellationToken ct = default, bool callerCanManageRoles = true);
     Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default, bool callerCanManageRoles = true);
     Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default);
 }

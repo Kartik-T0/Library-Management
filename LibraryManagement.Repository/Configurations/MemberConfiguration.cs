@@ -35,6 +35,9 @@ public class MemberConfiguration : IEntityTypeConfiguration<Member>
             .HasMaxLength(20)
             .IsRequired();
 
+        builder.Property(m => m.IsDeleted)
+            .IsRequired();
+
         builder.HasIndex(m => new { m.TenantId, m.MembershipId })
             .IsUnique();
 
