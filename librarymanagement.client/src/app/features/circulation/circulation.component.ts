@@ -6,6 +6,8 @@ import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { ThemeService } from '../../core/services/theme.service';
+import { SkeletonComponent } from '../../shared/ui/skeleton.component';
+import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
 
 interface LoanItem {
   id: string;
@@ -32,7 +34,7 @@ interface PagedLoans {
 @Component({
   selector: 'app-circulation',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
   template: `
     <div class="page">
       <div class="page-header">
@@ -46,7 +48,10 @@ interface PagedLoans {
         </button>
       </div>
 
-      <div class="alert error" *ngIf="error()">{{ error() }}</div>
+      <div class="alert error" *ngIf="error()">
+        <span>{{ error() }}</span>
+        <button type="button" class="mini-btn" style="margin-left:10px;" (click)="loadLoans(true)">{{ themeService.t('Retry', 'पुनः प्रयास करें') }}</button>
+      </div>
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showIssue()" (ngSubmit)="issueLoan()" class="card form-card">
@@ -80,8 +85,16 @@ interface PagedLoans {
               ariaLabel="Select book" />
             <div class="sub" style="margin-top:2px; padding-left:4px;" *ngIf="selectedCopyHint()">{{ selectedCopyHint() }}</div>
           </div>
+
+          <label class="form-field">
+            <span class="field-label">
+              {{ themeService.t('Borrow duration (days)', 'उधार अवधि (दिन)') }}
+              <span class="sub" style="font-weight:500;">({{ themeService.t('Default:', 'डिफ़ॉल्ट:') }} {{ defaultLoanDays() }} {{ themeService.t('days', 'दिन') }})</span>
+            </span>
+            <input type="number" min="1" max="365" [(ngModel)]="issueForm.loanDays" name="loanDays" required />
+          </label>
         </div>
-        <button type="submit" class="save-btn" [disabled]="!issueForm.memberId || !issueForm.bookCopyId">Confirm borrow</button>
+        <button type="submit" class="save-btn" [appLoading]="issuingLoan()" [disabled]="!issueForm.memberId || !issueForm.bookCopyId || !issueForm.loanDays || issueForm.loanDays < 1">Confirm borrow</button>
       </form>
 
       <div class="card">
@@ -132,7 +145,7 @@ interface PagedLoans {
               <td data-label="Status"><span class="pill" [ngClass]="l.status.toLowerCase()">• {{ l.status === 'Open' ? 'Borrowed' : l.status }}</span></td>
               <td class="actions-cell" [class.empty-actions]="l.status !== 'Open'" (click)="$event.stopPropagation()">
                 <div class="actions" *ngIf="l.status === 'Open'">
-                  <button type="button" class="mini-btn" (click)="renewLoan(l.id)">Renew</button>
+                  <button type="button" class="mini-btn" (click)="openRenewModal(l)">Renew</button>
                   <app-hold-button
                     label="Hold to return"
                     confirmedLabel="✓ Returned"
@@ -145,11 +158,41 @@ interface PagedLoans {
         </div>
 
         <ng-template #skel>
-          <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
+          <app-skeleton shape="table" [count]="5" [columns]="7"></app-skeleton>
         </ng-template>
       </div>
 
-      <div class="modal-backdrop" *ngIf="selectedLoan() as loan" (click)="selectedLoan.set(null)">
+      <!-- Renew borrow modal -->
+      <div class="modal-backdrop" *ngIf="renewTarget() as rt" >
+        <div class="modal-card renew-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Renew Borrow', 'उधार नवीनीकरण') }}</div>
+              <h2>{{ rt.bookTitle }}</h2>
+              <p class="sub">{{ rt.memberName }} · {{ themeService.t('Current due:', 'वर्तमान नियत तिथि:') }} {{ rt.dueOnUtc | date:'mediumDate' }}</p>
+            </div>
+            <button type="button" class="close-btn" (click)="closeRenewModal()">✕</button>
+          </div>
+          <div class="alert error" *ngIf="renewError()">{{ renewError() }}</div>
+          <form (ngSubmit)="submitRenew()">
+            <label class="form-field">
+              <span class="field-label">
+                {{ themeService.t('Renewal duration (days)', 'नवीनीकरण अवधि (दिन)') }}
+                <span class="sub" style="font-weight:500;">({{ themeService.t('Default:', 'डिफ़ॉल्ट:') }} {{ defaultLoanDays() }} {{ themeService.t('days', 'दिन') }})</span>
+              </span>
+              <input type="number" min="1" max="365" [(ngModel)]="renewDays" name="renewDays" required autofocus />
+            </label>
+            <div class="renew-actions">
+              <button type="button" class="mini-btn" (click)="closeRenewModal()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
+              <button type="submit" class="save-btn" [appLoading]="renewing()" [disabled]="renewing() || !renewDays || renewDays < 1">
+                {{ renewing() ? themeService.t('Renewing...', 'नवीनीकरण हो रहा है...') : themeService.t('Confirm renewal', 'नवीनीकरण की पुष्टि करें') }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="modal-backdrop" *ngIf="selectedLoan() as loan">
         <div class="modal-card" (click)="$event.stopPropagation()">
           <div class="modal-header">
             <div>
@@ -254,6 +297,8 @@ interface PagedLoans {
     .fine-badge small { font-weight: 500; color: var(--text-muted, #78766E); }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(16, 20, 18, 0.45); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
     .modal-card { background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #ECEAE4); border-radius: 16px; padding: 24px; max-width: 560px; width: 100%; box-shadow: 0 20px 50px rgba(0,0,0,0.18); color: var(--text-primary, #161614); }
+    .modal-card.renew-modal { max-width: 440px; }
+    .renew-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
     .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
     .modal-header h2 { margin: 2px 0 4px; font-size: 20px; }
     .close-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; }
@@ -309,7 +354,14 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     }))
   );
 
-  issueForm = { memberId: '', bookCopyId: '' };
+  readonly defaultLoanDays = signal(14);
+  readonly issuingLoan = signal(false);
+  readonly renewTarget = signal<LoanItem | null>(null);
+  readonly renewing = signal(false);
+  readonly renewError = signal<string | null>(null);
+  renewDays = 14;
+
+  issueForm = { memberId: '', bookCopyId: '', loanDays: 14 };
 
   constructor(private http: HttpClient, public themeService: ThemeService) {}
 
@@ -321,6 +373,16 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     });
     this.http.get<{ items: { id: string; title: string; author: string; isbn: string }[] }>('/api/books?page=1&pageSize=100').subscribe({
       next: (res) => this.books.set(res.items),
+      error: () => {}
+    });
+    this.http.get<{ loanPeriodDays: number }>('/api/circulation/policy').subscribe({
+      next: (pol) => {
+        if (pol?.loanPeriodDays >= 1) {
+          this.defaultLoanDays.set(pol.loanPeriodDays);
+          this.issueForm.loanDays = pol.loanPeriodDays;
+          this.renewDays = pol.loanPeriodDays;
+        }
+      },
       error: () => {}
     });
   }
@@ -405,27 +467,51 @@ export class CirculationComponent implements OnInit, AfterViewInit {
   issueLoan(): void {
     this.error.set(null);
     this.info.set(null);
+    this.issuingLoan.set(true);
     this.http.post<LoanItem>('/api/loans', this.issueForm).subscribe({
       next: () => {
+        this.issuingLoan.set(false);
         this.info.set('Book borrowed.');
         this.showIssue.set(false);
-        this.issueForm = { memberId: '', bookCopyId: '' };
+        this.issueForm = { memberId: '', bookCopyId: '', loanDays: this.defaultLoanDays() };
         this.selectedBookId = '';
         this.selectedCopyHint.set(null);
         this.loadLoans();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Could not borrow book.')
+      error: (err) => {
+        this.issuingLoan.set(false);
+        this.error.set(err?.error?.detail || 'Could not borrow book.');
+      }
     });
   }
 
-  renewLoan(id: string): void {
-    this.error.set(null);
-    this.http.post<LoanItem>(`/api/loans/${id}/renew`, {}).subscribe({
+  openRenewModal(loan: LoanItem): void {
+    this.renewError.set(null);
+    this.renewDays = this.defaultLoanDays();
+    this.renewTarget.set(loan);
+  }
+
+  closeRenewModal(): void {
+    this.renewTarget.set(null);
+    this.renewError.set(null);
+  }
+
+  submitRenew(): void {
+    const rt = this.renewTarget();
+    if (!rt || !this.renewDays || this.renewDays < 1) return;
+    this.renewing.set(true);
+    this.renewError.set(null);
+    this.http.post<LoanItem>(`/api/loans/${rt.id}/renew`, { renewalDays: this.renewDays }).subscribe({
       next: () => {
-        this.info.set('Borrow period renewed.');
+        this.renewing.set(false);
+        this.renewTarget.set(null);
+        this.info.set(this.themeService.t('Borrow period renewed.', 'उधार अवधि नवीनीकृत की गई।'));
         this.loadLoans();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Could not renew borrow.')
+      error: (err) => {
+        this.renewing.set(false);
+        this.renewError.set(err?.error?.detail || err?.error?.error || 'Could not renew borrow.');
+      }
     });
   }
 

@@ -97,6 +97,7 @@ builder.Services.AddAuthorization(options =>
     }
 });
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITenantService, TenantService>();
 builder.Services.AddScoped<IMemberService, MemberService>();
 builder.Services.AddSingleton<IFileStorage>(sp =>
 {
@@ -113,8 +114,7 @@ builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IAuditQueryService, AuditQueryService>();
 builder.Services.AddHostedService<HoldExpiryBackgroundService>();
 builder.Services.AddProblemDetails();
-builder.Services.AddHttpClient();
-builder.Services.AddHttpClient("IsbnLookup", client =>
+builder.Services.AddHttpClient<IIsbnLookupService, IsbnLookupService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(8);
     client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");

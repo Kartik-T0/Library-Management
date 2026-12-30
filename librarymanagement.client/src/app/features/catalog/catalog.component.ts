@@ -1,4 +1,4 @@
-import { Component, OnInit, signal } from '@angular/core';
+import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -8,6 +8,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
+import { SkeletonComponent } from '../../shared/ui/skeleton.component';
+import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
 
 interface BookItem {
   id: string;
@@ -41,7 +43,7 @@ interface PagedBooks {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent, HoldButtonComponent],
+  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent, HoldButtonComponent, SkeletonComponent, LoadingButtonDirective],
   template: `
     <div class="page">
       <div class="page-header">
@@ -55,7 +57,10 @@ interface PagedBooks {
         </button>
       </div>
 
-      <div class="alert error" *ngIf="error()">{{ error() }}</div>
+      <div class="alert error" *ngIf="error()">
+        <span>{{ error() }}</span>
+        <button type="button" class="mini-btn" style="margin-left:10px;" (click)="loadBooks(page())">{{ themeService.t('Retry', 'पुनः प्रयास करें') }}</button>
+      </div>
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showAdd()" (ngSubmit)="createBook()" class="card form-card">
@@ -86,8 +91,20 @@ interface PagedBooks {
           </div>
           <label><span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span><input [(ngModel)]="newBook.publisher" name="pub" /></label>
           <label><span>{{ themeService.t('Year', 'वर्ष') }}</span><input type="number" [(ngModel)]="newBook.publicationYear" name="yr" /></label>
+          <label>
+            <span>{{ themeService.t('Number of copies', 'प्रतियों की संख्या') }}</span>
+            <input type="number" min="0" max="100" [(ngModel)]="newBook.initialCopies" name="copies" />
+          </label>
+          <label>
+            <span>{{ themeService.t('Shelf / location (optional)', 'शेल्फ़ / स्थान (वैकल्पिक)') }}</span>
+            <input [(ngModel)]="newBook.copyLocation" name="copyLoc" placeholder="Main Stacks" />
+          </label>
+          <label class="full-span">
+            <span>{{ themeService.t('Description', 'विवरण') }}</span>
+            <textarea [(ngModel)]="newBook.description" rows="2" name="desc"></textarea>
+          </label>
         </div>
-        <button type="submit" class="save-btn">{{ themeService.t('Save book', 'पुस्तक सहेजें') }}</button>
+        <button type="submit" class="save-btn" [appLoading]="savingNewBook()">{{ themeService.t('Save book', 'पुस्तक सहेजें') }}</button>
       </form>
 
       <div class="toolbar">
@@ -134,10 +151,30 @@ interface PagedBooks {
         </div>
       </div>
 
-      <ng-template #skel>
-        <div class="books-grid">
-          <div class="sk-card" *ngFor="let s of [1,2,3]"></div>
+      <div class="pager" *ngIf="!loading() && totalPages() > 1">
+        <span class="pager-info">
+          {{ themeService.t('Showing page', 'पृष्ठ') }} {{ page() }} {{ themeService.t('of', 'में से') }} {{ totalPages() }} ({{ totalCount() }} {{ themeService.t('books', 'पुस्तकें') }})
+        </span>
+        <div class="pager-btns">
+          <button type="button" class="page-btn" [disabled]="page() <= 1" (click)="loadBooks(page() - 1)">
+            {{ themeService.t('Previous', 'पिछला') }}
+          </button>
+          <button
+            type="button"
+            class="page-btn"
+            *ngFor="let p of pageNumbers()"
+            [class.active]="p === page()"
+            (click)="loadBooks(p)">
+            {{ p }}
+          </button>
+          <button type="button" class="page-btn" [disabled]="page() >= totalPages()" (click)="loadBooks(page() + 1)">
+            {{ themeService.t('Next', 'अगला') }}
+          </button>
         </div>
+      </div>
+
+      <ng-template #skel>
+        <app-skeleton shape="cards" [count]="6"></app-skeleton>
       </ng-template>
 
       <!-- Book details modal -->
@@ -161,21 +198,106 @@ interface PagedBooks {
                 {{ uploadingCover() ? themeService.t('Uploading...', 'अपलोड हो रहा है...') : themeService.t('Upload cover', 'कवर अपलोड करें') }}
               </label>
             </div>
-            <div class="modal-meta">
+            <div class="modal-meta" *ngIf="!editingBook(); else editBookTpl">
               <span class="cat-pill">{{ selectedBook()!.category }}</span>
               <h2>{{ selectedBook()!.title }}</h2>
               <p class="author">{{ selectedBook()!.author }} · {{ selectedBook()!.publisher }} ({{ selectedBook()!.publicationYear }})</p>
               <p class="isbn">ISBN: {{ selectedBook()!.isbn }}</p>
               <p class="desc">{{ selectedBook()!.description || 'No description available.' }}</p>
-              <div class="avail-badge">
-                {{ selectedBook()!.availableCopies }} of {{ selectedBook()!.totalCopies }} copies available
+              <div class="meta-actions">
+                <div class="avail-badge">
+                  {{ selectedBook()!.availableCopies }} of {{ selectedBook()!.totalCopies }} copies available
+                </div>
+                <button
+                  *ngIf="authService.hasPermission('books.manage')"
+                  type="button"
+                  class="mini-btn"
+                  (click)="startEditBook()">
+                  {{ themeService.t('Edit details', 'विवरण संपादित करें') }}
+                </button>
               </div>
             </div>
+            <ng-template #editBookTpl>
+              <form class="modal-meta" (ngSubmit)="saveBookEdit()">
+                <div class="alert error" *ngIf="modalError()">{{ modalError() }}</div>
+                <div class="grid-2 compact-grid">
+                  <label class="full-span">
+                    <span>{{ themeService.t('Title', 'शीर्षक') }} *</span>
+                    <input [(ngModel)]="editBookForm.title" name="editTitle" required />
+                  </label>
+                  <label>
+                    <span>{{ themeService.t('Author', 'लेखक') }} *</span>
+                    <input [(ngModel)]="editBookForm.author" name="editAuthor" required />
+                  </label>
+                  <div class="form-field">
+                    <span class="field-label">{{ themeService.t('Category', 'श्रेणी') }}</span>
+                    <app-pill-select
+                      [options]="categoryOptions"
+                      [value]="editBookForm.category"
+                      (valueChange)="editBookForm.category = $event"
+                      [placeholder]="themeService.t('Select category...', 'श्रेणी चुनें...')"
+                      [fullWidth]="true"
+                      [fieldStyle]="true"
+                      [searchable]="true"
+                      [searchPlaceholder]="themeService.t('Search category...', 'श्रेणी खोजें...')"
+                      ariaLabel="Edit book category" />
+                  </div>
+                  <label>
+                    <span>{{ themeService.t('ISBN (10 or 13 digits)', 'ISBN') }}</span>
+                    <input [(ngModel)]="editBookForm.isbn" name="editIsbn" />
+                  </label>
+                  <label>
+                    <span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span>
+                    <input [(ngModel)]="editBookForm.publisher" name="editPub" />
+                  </label>
+                  <label>
+                    <span>{{ themeService.t('Year', 'वर्ष') }}</span>
+                    <input type="number" [(ngModel)]="editBookForm.publicationYear" name="editYr" />
+                  </label>
+                  <label class="full-span">
+                    <span>{{ themeService.t('Description', 'विवरण') }}</span>
+                    <textarea [(ngModel)]="editBookForm.description" name="editDesc" rows="3"></textarea>
+                  </label>
+                </div>
+                <div class="edit-actions">
+                  <button type="button" class="mini-btn" (click)="cancelEditBook()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
+                  <button type="submit" class="save-btn" [disabled]="savingBook() || !editBookForm.title.trim() || !editBookForm.author.trim()">
+                    {{ savingBook() ? themeService.t('Saving...', 'सहेजा जा रहा है...') : themeService.t('Save changes', 'परिवर्तन सहेजें') }}
+                  </button>
+                </div>
+              </form>
+            </ng-template>
             <button type="button" class="close-x" (click)="closeDetail()">✕</button>
           </div>
 
           <div class="copies-section">
-            <h4>Physical copies</h4>
+            <div class="copies-head">
+              <h4>{{ themeService.t('Physical copies', 'भौतिक प्रतियाँ') }} ({{ selectedCopies().length }})</h4>
+              <div class="add-copies-bar" *ngIf="authService.hasPermission('books.manage')">
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  class="copies-count-input"
+                  [(ngModel)]="batchCopies.count"
+                  name="batchCount"
+                  [title]="themeService.t('Number of copies to add', 'जोड़ने के लिए प्रतियों की संख्या')" />
+                <input
+                  type="text"
+                  class="copies-loc-input"
+                  [(ngModel)]="batchCopies.location"
+                  name="batchLoc"
+                  [placeholder]="themeService.t('Shelf (e.g. Main Stacks)', 'शेल्फ़ स्थान')" />
+                <button
+                  type="button"
+                  class="mini-btn"
+                  [disabled]="addingCopies() || batchCopies.count < 1"
+                  (click)="addCopiesToSelected()">
+                  {{ addingCopies() ? '...' : themeService.t('+ Add copies', '+ प्रतियाँ जोड़ें') }}
+                </button>
+              </div>
+            </div>
+            <div class="alert error" *ngIf="modalError() && !editingBook()">{{ modalError() }}</div>
             <table class="copies-table" *ngIf="selectedCopies().length > 0; else noCopies">
               <thead>
                 <tr><th>Barcode</th><th>Location</th><th>Status</th></tr>
@@ -224,8 +346,10 @@ interface PagedBooks {
     }
     .lookup-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 16px; }
+    .full-span { grid-column: 1 / -1; }
+    .compact-grid { margin: 6px 0 12px; gap: 10px; }
     label, .form-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
-    input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
+    input, select, textarea { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; font-family: inherit; }
     .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
     .search-box { display: flex; align-items: center; gap: 6px; background: #FFFFFF; border: 1px solid #E6E3DC; border-radius: 9px; padding: 7px 12px; width: 280px; }
     .search-box input { border: none; padding: 0; width: 100%; }
@@ -294,14 +418,28 @@ interface PagedBooks {
     .modal-meta h2 { margin: 4px 0 6px; font-size: 20px; }
     .desc { font-size: 13.5px; color: var(--text-muted, #5C5A52); line-height: 1.5; margin: 10px 0; }
     .avail-badge { display: inline-block; background: #E8F5EC; color: #1E6F43; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
+    .meta-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+    .edit-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    .mini-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 5px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .mini-btn:disabled, .save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .close-x { border: none; background: transparent; font-size: 18px; cursor: pointer; color: #78766E; }
     .copies-section { margin-top: 20px; border-top: 1px solid var(--border-color, #ECEAE4); padding-top: 14px; }
+    .copies-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .copies-head h4 { margin: 0; }
+    .add-copies-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .copies-count-input { width: 64px; padding: 5px 8px; font-size: 12.5px; }
+    .copies-loc-input { width: 150px; padding: 5px 8px; font-size: 12.5px; }
     .copies-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .copies-table th { text-align: left; color: #78766E; padding: 6px; border-bottom: 1px solid #ECEAE4; }
     .copies-table td { padding: 8px 6px; border-bottom: 1px solid #F3F1EC; }
     .modal-footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color, #ECEAE4); display: flex; justify-content: flex-end; }
     .mono { font-family: ui-monospace, monospace; }
     .status-pill { background: #E9F0FC; color: #2B59B5; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+    .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color, #ECEAE4); }
+    .pager-info { font-size: 12.5px; color: var(--text-muted, #78766E); }
+    .pager-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .page-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .page-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   `]
 })
 export class CatalogComponent implements OnInit {
@@ -312,14 +450,25 @@ export class CatalogComponent implements OnInit {
   readonly lookingUp = signal(false);
   readonly books = signal<BookItem[]>([]);
   readonly totalCount = signal(0);
+  readonly page = signal(1);
+  readonly pageSize = 24;
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize)));
+  readonly pageNumbers = computed(() => Array.from({ length: this.totalPages() }, (_, i) => i + 1));
   readonly selectedBook = signal<BookDetail | null>(null);
   readonly selectedCopies = signal<CopyItem[]>([]);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
+  readonly editingBook = signal(false);
+  readonly savingBook = signal(false);
+  readonly savingNewBook = signal(false);
+  readonly addingCopies = signal(false);
+  readonly modalError = signal<string | null>(null);
 
   search = '';
   categoryFilter = '';
-  newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: '', description: '', coverUrl: '' };
+  newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Fiction', description: '', coverUrl: '', initialCopies: 1, copyLocation: '' };
+  editBookForm = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Fiction', description: '' };
+  batchCopies = { count: 1, location: '' };
   private lastLookedUpIsbn = '';
 
   constructor(private http: HttpClient, public authService: AuthService, public themeService: ThemeService) {}
@@ -403,6 +552,9 @@ export class CatalogComponent implements OnInit {
   }
 
   openBookDetail(book: BookItem): void {
+    this.editingBook.set(false);
+    this.modalError.set(null);
+    this.batchCopies = { count: 1, location: '' };
     this.http.get<BookDetail>(`/api/books/${book.id}`).subscribe({
       next: (detail) => this.selectedBook.set(detail),
       error: () => {}
@@ -416,12 +568,98 @@ export class CatalogComponent implements OnInit {
   closeDetail(): void {
     this.selectedBook.set(null);
     this.selectedCopies.set([]);
+    this.editingBook.set(false);
+    this.modalError.set(null);
+  }
+
+  startEditBook(): void {
+    const b = this.selectedBook();
+    if (!b) return;
+    this.editBookForm = {
+      title: b.title,
+      author: b.author,
+      isbn: b.isbn.startsWith('NA-') ? '' : b.isbn,
+      publisher: b.publisher,
+      publicationYear: b.publicationYear,
+      category: b.category || 'Fiction',
+      description: b.description || ''
+    };
+    this.modalError.set(null);
+    this.editingBook.set(true);
+  }
+
+  cancelEditBook(): void {
+    this.editingBook.set(false);
+    this.modalError.set(null);
+  }
+
+  saveBookEdit(): void {
+    const b = this.selectedBook();
+    if (!b || !this.editBookForm.title.trim() || !this.editBookForm.author.trim()) return;
+    this.savingBook.set(true);
+    this.modalError.set(null);
+    const payload = {
+      title: this.editBookForm.title.trim(),
+      author: this.editBookForm.author.trim(),
+      isbn: this.editBookForm.isbn.trim(),
+      publisher: this.editBookForm.publisher.trim(),
+      publicationYear: this.editBookForm.publicationYear || 2026,
+      category: this.editBookForm.category || 'Fiction',
+      description: this.editBookForm.description.trim()
+    };
+    this.http.put<BookItem>(`/api/books/${b.id}`, payload).subscribe({
+      next: (updated) => {
+        this.savingBook.set(false);
+        this.editingBook.set(false);
+        this.selectedBook.update((curr) => (curr ? { ...curr, ...updated } : curr));
+        this.books.update((list) => list.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)));
+        this.info.set(this.themeService.t('Book details updated.', 'पुस्तक विवरण अपडेट किया गया।'));
+      },
+      error: (err) => {
+        this.savingBook.set(false);
+        const validationErrors = err?.error?.errors ? Object.values(err.error.errors).flat().join(' ') : null;
+        this.modalError.set(err?.error?.error || validationErrors || 'Could not update book details.');
+      }
+    });
+  }
+
+  addCopiesToSelected(): void {
+    const b = this.selectedBook();
+    const count = Math.max(1, Math.min(100, Math.floor(Number(this.batchCopies.count) || 0)));
+    if (!b || count < 1) return;
+    this.addingCopies.set(true);
+    this.modalError.set(null);
+    this.http.post<CopyItem[]>(`/api/books/${b.id}/copies/batch`, {
+      count,
+      location: this.batchCopies.location.trim() || undefined
+    }).subscribe({
+      next: (added) => {
+        this.addingCopies.set(false);
+        this.selectedCopies.update((curr) => [...curr, ...added]);
+        this.selectedBook.update((curr) =>
+          curr
+            ? {
+                ...curr,
+                totalCopies: curr.totalCopies + added.length,
+                availableCopies: curr.availableCopies + added.length
+              }
+            : curr
+        );
+        this.batchCopies = { count: 1, location: '' };
+      },
+      error: (err) => {
+        this.addingCopies.set(false);
+        this.modalError.set(err?.error?.error || 'Could not add copies.');
+      }
+    });
   }
 
   loadBooks(page: number): void {
+    const safePage = Math.max(1, page);
+    this.page.set(safePage);
     this.loading.set(true);
     this.error.set(null);
-    const url = `/api/books?search=${encodeURIComponent(this.search)}&category=${encodeURIComponent(this.categoryFilter)}&page=${page}&pageSize=20`;
+    const url = `/api/books?search=${encodeURIComponent(this.search)}&category=${encodeURIComponent(this.categoryFilter)}&page=${safePage}&pageSize=${this.pageSize}`;
     this.http.get<PagedBooks>(url).subscribe({
       next: (res) => {
         this.books.set(res.items);
@@ -481,15 +719,24 @@ export class CatalogComponent implements OnInit {
   createBook(): void {
     this.error.set(null);
     this.info.set(null);
-    const payload = { ...this.newBook, category: this.newBook.category || 'General' };
+    this.savingNewBook.set(true);
+    const initialCopies = Math.max(0, Math.min(100, Math.floor(Number(this.newBook.initialCopies) || 0)));
+    const payload = {
+      ...this.newBook,
+      category: this.newBook.category || 'Fiction',
+      initialCopies,
+      copyLocation: this.newBook.copyLocation.trim() || undefined
+    };
     this.http.post<BookItem>('/api/books', payload).subscribe({
       next: () => {
+        this.savingNewBook.set(false);
         this.info.set('Book added to catalogue.');
         this.showAdd.set(false);
-        this.newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: '', description: '', coverUrl: '' };
+        this.newBook = { title: '', author: '', isbn: '', publisher: '', publicationYear: 2026, category: 'Fiction', description: '', coverUrl: '', initialCopies: 1, copyLocation: '' };
         this.loadBooks(1);
       },
       error: (err) => {
+        this.savingNewBook.set(false);
         const validationErrors = err?.error?.errors
           ? Object.values(err.error.errors).flat().join(' ')
           : null;

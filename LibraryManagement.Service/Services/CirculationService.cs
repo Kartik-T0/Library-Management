@@ -51,6 +51,7 @@ public class CirculationService(
         policy.AllowRenewalWhenOverdue = request.AllowRenewalWhenOverdue;
         policy.BlockRenewalWhenHeld = request.BlockRenewalWhenHeld;
         policy.GracePeriodDays = request.GracePeriodDays;
+        policy.DailyOverdueRate = Math.Round(request.DailyOverdueRate, 2);
         policy.FineBlockThreshold = request.FineBlockThreshold;
         policy.UpdatedAtUtc = DateTime.UtcNow;
 
@@ -109,6 +110,7 @@ public class CirculationService(
         }
 
         var now = DateTime.UtcNow;
+        var loanDays = request.LoanDays is >= 1 and <= 365 ? request.LoanDays.Value : policy.LoanPeriodDays;
         var loan = new Loan
         {
             Id = Guid.NewGuid(),
@@ -116,7 +118,7 @@ public class CirculationService(
             BookCopyId = copy.Id,
             MemberId = member.Id,
             IssuedOnUtc = now,
-            DueOnUtc = CalculateDueDate(now, policy.LoanPeriodDays, policy.SkipWeekends),
+            DueOnUtc = CalculateDueDate(now, loanDays, policy.SkipWeekends),
             RenewalCount = 0,
             Status = LoanStatus.Open,
             RowVersion = Guid.NewGuid().ToByteArray(),
@@ -186,12 +188,12 @@ public class CirculationService(
         }
 
         var policy = await GetEffectivePolicyAsync(ct);
-        await fineService.CalculateOverdueFineAsync(loan, policy.GracePeriodDays, ct);
+        await fineService.CalculateOverdueFineAsync(loan, policy.GracePeriodDays, policy.DailyOverdueRate, ct);
 
         try
         {
             await db.SaveChangesAsync(ct);
-            return ServiceResult<LoanResponse>.Ok(ToLoanResponse(loan));
+            return ServiceResult<LoanResponse>.Ok(ToLoanResponse(loan, policy));
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -199,7 +201,7 @@ public class CirculationService(
         }
     }
 
-    public async Task<ServiceResult<LoanResponse>> RenewAsync(Guid loanId, CancellationToken ct = default)
+    public async Task<ServiceResult<LoanResponse>> RenewAsync(Guid loanId, int? renewalDays = null, CancellationToken ct = default)
     {
         var loan = await db.Loans
             .Include(l => l.BookCopy!).ThenInclude(c => c.Book)
@@ -244,12 +246,13 @@ public class CirculationService(
             }
         }
 
+        var renewDays = renewalDays is >= 1 and <= 365 ? renewalDays.Value : policy.LoanPeriodDays;
         loan.RenewalCount += 1;
-        loan.DueOnUtc = CalculateDueDate(now, policy.LoanPeriodDays, policy.SkipWeekends);
+        loan.DueOnUtc = CalculateDueDate(now, renewDays, policy.SkipWeekends);
         loan.RowVersion = Guid.NewGuid().ToByteArray();
 
         await db.SaveChangesAsync(ct);
-        return ServiceResult<LoanResponse>.Ok(ToLoanResponse(loan));
+        return ServiceResult<LoanResponse>.Ok(ToLoanResponse(loan, policy));
     }
 
     public async Task<ServiceResult<PagedResult<LoanResponse>>> SearchAsync(
@@ -262,29 +265,21 @@ public class CirculationService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
+        var policy = await GetEffectivePolicyAsync(ct);
         var query = db.Loans.AsNoTracking();
         if (memberId.HasValue) query = query.Where(l => l.MemberId == memberId.Value);
         if (status.HasValue) query = query.Where(l => l.Status == status.Value);
 
         var totalCount = await query.CountAsync(ct);
-        var items = await query
+        var rawItems = await query
             .OrderByDescending(l => l.IssuedOnUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(l => new LoanResponse(
-                l.Id,
-                l.BookCopyId,
-                l.BookCopy != null ? l.BookCopy.Barcode : string.Empty,
-                l.BookCopy != null && l.BookCopy.Book != null ? l.BookCopy.Book.Title : string.Empty,
-                l.MemberId,
-                l.Member != null ? (l.Member.FirstName + " " + l.Member.LastName).Trim() : string.Empty,
-                l.IssuedOnUtc,
-                l.DueOnUtc,
-                l.ReturnedOnUtc,
-                l.RenewalCount,
-                l.Status))
+            .Include(l => l.BookCopy)!.ThenInclude(c => c!.Book)
+            .Include(l => l.Member)
             .ToListAsync(ct);
 
+        var items = rawItems.Select(l => ToLoanResponse(l, policy)).ToList();
         return ServiceResult<PagedResult<LoanResponse>>.Ok(new PagedResult<LoanResponse>(items, totalCount, page, pageSize));
     }
 
@@ -304,24 +299,15 @@ public class CirculationService(
             .Where(l => l.Status == LoanStatus.Open && l.DueOnUtc < cutoff);
 
         var totalCount = await query.CountAsync(ct);
-        var items = await query
+        var rawItems = await query
             .OrderBy(l => l.DueOnUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(l => new LoanResponse(
-                l.Id,
-                l.BookCopyId,
-                l.BookCopy != null ? l.BookCopy.Barcode : string.Empty,
-                l.BookCopy != null && l.BookCopy.Book != null ? l.BookCopy.Book.Title : string.Empty,
-                l.MemberId,
-                l.Member != null ? (l.Member.FirstName + " " + l.Member.LastName).Trim() : string.Empty,
-                l.IssuedOnUtc,
-                l.DueOnUtc,
-                l.ReturnedOnUtc,
-                l.RenewalCount,
-                l.Status))
+            .Include(l => l.BookCopy)!.ThenInclude(c => c!.Book)
+            .Include(l => l.Member)
             .ToListAsync(ct);
 
+        var items = rawItems.Select(l => ToLoanResponse(l, policy)).ToList();
         return ServiceResult<PagedResult<LoanResponse>>.Ok(new PagedResult<LoanResponse>(items, totalCount, page, pageSize));
     }
 
@@ -354,6 +340,7 @@ public class CirculationService(
             AllowRenewalWhenOverdue = _defaults.AllowRenewalWhenOverdue,
             BlockRenewalWhenHeld = _defaults.BlockRenewalWhenHeld,
             GracePeriodDays = _defaults.GracePeriodDays,
+            DailyOverdueRate = _fineOptions.DailyOverdueRate,
             FineBlockThreshold = _defaults.FineBlockThreshold
         };
     }
@@ -386,15 +373,17 @@ public class CirculationService(
         p.AllowRenewalWhenOverdue,
         p.BlockRenewalWhenHeld,
         p.GracePeriodDays,
+        p.DailyOverdueRate,
         p.FineBlockThreshold,
         p.UpdatedAtUtc == default ? null : p.UpdatedAtUtc);
 
-    private LoanResponse ToLoanResponse(Loan l)
+    private LoanResponse ToLoanResponse(Loan l, CirculationPolicy policy)
     {
         var effectiveDate = (l.ReturnedOnUtc ?? DateTime.UtcNow).Date;
-        var overdueDays = Math.Max(0, (effectiveDate - l.DueOnUtc.Date).Days);
+        var cutoffDate = l.DueOnUtc.Date.AddDays(policy.GracePeriodDays);
+        var overdueDays = Math.Max(0, (effectiveDate - cutoffDate).Days);
         var fineAccumulated = overdueDays > 0
-            ? Math.Round(Math.Min(overdueDays * _fineOptions.DailyOverdueRate, _fineOptions.MaxFinePerItem), 2)
+            ? Math.Round(Math.Min(overdueDays * policy.DailyOverdueRate, _fineOptions.MaxFinePerItem), 2)
             : 0m;
 
         return new LoanResponse(

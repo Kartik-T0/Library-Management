@@ -14,6 +14,7 @@ interface CirculationPolicy {
   allowRenewalWhenOverdue: boolean;
   blockRenewalWhenHeld: boolean;
   gracePeriodDays: number;
+  dailyOverdueRate: number;
   fineBlockThreshold: number | null;
   updatedAtUtc: string | null;
 }
@@ -52,6 +53,10 @@ interface CirculationPolicy {
           <label>
             <span>{{ themeService.t('Grace period before overdue (days)', 'अतिदेय से पहले छूट अवधि (दिन)') }}</span>
             <input type="number" min="0" max="60" [(ngModel)]="policy.gracePeriodDays" name="gracePeriodDays" required />
+          </label>
+          <label>
+            <span>{{ themeService.t('Per-day overdue fine (INR)', 'प्रतिदिन अतिदेय जुर्माना (INR)') }}</span>
+            <input type="number" min="0" max="10000" step="0.5" [(ngModel)]="policy.dailyOverdueRate" name="dailyOverdueRate" required />
           </label>
           <label>
             <span>{{ themeService.t('Fine block threshold (optional)', 'जुर्माना ब्लॉक सीमा (वैकल्पिक)') }}</span>
@@ -159,6 +164,7 @@ export class SettingsComponent implements OnInit {
     allowRenewalWhenOverdue: false,
     blockRenewalWhenHeld: true,
     gracePeriodDays: 0,
+    dailyOverdueRate: 5,
     fineBlockThreshold: null,
     updatedAtUtc: null
   };
@@ -188,6 +194,7 @@ export class SettingsComponent implements OnInit {
       allowRenewalWhenOverdue: false,
       blockRenewalWhenHeld: true,
       gracePeriodDays: 0,
+      dailyOverdueRate: 5,
       fineBlockThreshold: null
     };
     this.savePolicy();

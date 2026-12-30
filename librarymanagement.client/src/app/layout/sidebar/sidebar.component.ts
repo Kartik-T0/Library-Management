@@ -141,7 +141,7 @@ import { ThemeService } from '../../core/services/theme.service';
     .sidebar.closed {
       transform: translateX(-100%);
     }
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
       .sidebar {
         z-index: 45;
         width: min(260px, 82vw);

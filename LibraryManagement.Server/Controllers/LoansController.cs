@@ -32,9 +32,9 @@ public class LoansController(ICirculationService circulationService) : Controlle
 
     [Authorize(Policy = Permissions.LoansIssue)]
     [HttpPost("loans/{id:guid}/renew")]
-    public async Task<IActionResult> Renew(Guid id, CancellationToken ct)
+    public async Task<IActionResult> Renew(Guid id, [FromBody] RenewLoanRequest? request, CancellationToken ct)
     {
-        var result = await circulationService.RenewAsync(id, ct);
+        var result = await circulationService.RenewAsync(id, request?.RenewalDays, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : Problem(detail: result.Error, statusCode: result.StatusCode);

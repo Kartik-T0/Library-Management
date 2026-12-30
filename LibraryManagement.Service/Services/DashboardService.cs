@@ -10,14 +10,12 @@ public class DashboardService(
     LibraryDbContext db,
     ITenantContext tenantContext) : IDashboardService
 {
-    public async Task<ServiceResult<DashboardCountsResponse>> GetCountsAsync(CancellationToken ct = default)
+    public async Task<ServiceResult<DashboardCountsResponse>> GetCountsAsync(bool includeStaffMetrics = true, CancellationToken ct = default)
     {
         if (tenantContext.CurrentTenantId is null)
         {
             return ServiceResult<DashboardCountsResponse>.Fail("Tenant context is missing.", 400);
         }
-
-        var nowUtc = DateTime.UtcNow;
 
         var totalBooks = await db.Books
             .AsNoTracking()
@@ -26,6 +24,20 @@ public class DashboardService(
         var totalCopies = await db.BookCopies
             .AsNoTracking()
             .CountAsync(c => c.Status != CopyStatus.Lost, ct);
+
+        if (!includeStaffMetrics)
+        {
+            return ServiceResult<DashboardCountsResponse>.Ok(new DashboardCountsResponse(
+                TotalBooks: totalBooks,
+                TotalCopies: totalCopies,
+                CopiesOnLoan: 0,
+                OverdueBorrows: 0,
+                TotalMembers: 0,
+                UnpaidFinesCount: 0,
+                UnpaidFinesTotalAmount: 0m));
+        }
+
+        var nowUtc = DateTime.UtcNow;
 
         var copiesOnLoan = await db.BookCopies
             .AsNoTracking()

@@ -22,6 +22,13 @@ public class BookService(
             return ServiceResult<BookResponse>.Fail("Tenant context is missing.", 400);
         }
 
+        // Validation: InitialCopies must be between 0 and 100
+        int copyCount = request.InitialCopies;
+        if (copyCount < 0 || copyCount > 100)
+        {
+            return ServiceResult<BookResponse>.Fail("Initial copies must be between 0 and 100.", 400);
+        }
+
         string isbn;
         if (string.IsNullOrWhiteSpace(request.Isbn))
         {
@@ -54,6 +61,14 @@ public class BookService(
         };
 
         db.Books.Add(book);
+
+        // If InitialCopies > 0, auto-generate copies with system-assigned barcodes
+        if (copyCount > 0)
+        {
+            var copies = await BuildAutoCopiesAsync(tenantId, book.Id, copyCount, request.CopyLocation, now, ct);
+            db.BookCopies.AddRange(copies);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -104,8 +119,21 @@ public class BookService(
             return ServiceResult<BookResponse>.Fail("Book not found.", 404);
         }
 
+        // Fix ISBN handling: preserve NA- placeholder if current, or keep same ISBN
         string isbn;
         if (string.IsNullOrWhiteSpace(request.Isbn))
+        {
+            // If current ISBN is the NA- placeholder, keep it; otherwise generate a new NA- placeholder
+            if (book.Isbn.StartsWith("NA-", StringComparison.OrdinalIgnoreCase))
+            {
+                isbn = book.Isbn;
+            }
+            else
+            {
+                isbn = $"NA-{Guid.NewGuid().ToString("N")[..10]}";
+            }
+        }
+        else if (string.Equals(request.Isbn.Trim(), book.Isbn, StringComparison.OrdinalIgnoreCase))
         {
             isbn = book.Isbn;
         }
@@ -195,7 +223,8 @@ public class BookService(
 
         var totalCount = await query.CountAsync(ct);
         var items = await query
-            .OrderBy(b => b.Title)
+            .OrderByDescending(b => b.CreatedAtUtc)
+            .ThenBy(b => b.Title.ToLower())
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(b => new BookResponse(
@@ -299,6 +328,88 @@ public class BookService(
             .ToListAsync(ct);
 
         return ServiceResult<IReadOnlyList<BookCopyResponse>>.Ok(copies);
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<BookCopyResponse>>> AddCopiesBatchAsync(
+        Guid bookId,
+        AddCopiesBatchRequest request,
+        CancellationToken ct = default)
+    {
+        if (tenantContext.CurrentTenantId is not Guid tenantId)
+        {
+            return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Tenant context is missing.", 400);
+        }
+
+        if (request.Count is < 1 or > 100)
+        {
+            return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Count must be between 1 and 100.", 400);
+        }
+
+        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId, ct);
+        if (!bookExists)
+        {
+            return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Book not found.", 404);
+        }
+
+        var copies = await BuildAutoCopiesAsync(tenantId, bookId, request.Count, request.Location, DateTime.UtcNow, ct);
+        db.BookCopies.AddRange(copies);
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<IReadOnlyList<BookCopyResponse>>.Ok(copies.Select(ToCopyResponse).ToList(), 201);
+    }
+
+    private async Task<List<BookCopy>> BuildAutoCopiesAsync(
+        Guid tenantId,
+        Guid bookId,
+        int count,
+        string? location,
+        DateTime now,
+        CancellationToken ct)
+    {
+        var sub = (tenantContext.TenantSubdomain ?? "LIB").Trim().ToUpperInvariant();
+        var letters = new string(sub.Where(char.IsLetterOrDigit).ToArray());
+        var prefix = letters.Length >= 3 ? letters[..3] : letters.PadRight(3, 'X');
+
+        var existingBarcodes = await db.BookCopies
+            .AsNoTracking()
+            .Select(c => c.Barcode)
+            .ToHashSetAsync(StringComparer.OrdinalIgnoreCase, ct);
+
+        var nextNum = 1000;
+        foreach (var existing in existingBarcodes)
+        {
+            if (existing.StartsWith(prefix + "-", StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(existing.AsSpan(prefix.Length + 1), out var n)
+                && n >= nextNum)
+            {
+                nextNum = n;
+            }
+        }
+
+        var shelfLocation = string.IsNullOrWhiteSpace(location) ? "Main Shelf" : location.Trim();
+        var copies = new List<BookCopy>(count);
+        for (var i = 0; i < count; i++)
+        {
+            string barcode;
+            do
+            {
+                nextNum++;
+                barcode = $"{prefix}-{nextNum}";
+            } while (!existingBarcodes.Add(barcode));
+
+            copies.Add(new BookCopy
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                BookId = bookId,
+                Barcode = barcode,
+                Status = CopyStatus.Available,
+                Location = shelfLocation,
+                AcquiredOnUtc = now,
+                RowVersion = Guid.NewGuid().ToByteArray()
+            });
+        }
+
+        return copies;
     }
 
     public async Task<ServiceResult<BookResponse>> UploadCoverAsync(

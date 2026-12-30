@@ -49,12 +49,14 @@ public class WaiveFineRequest
 
 public interface IFineService
 {
-    Task<Fine?> CalculateOverdueFineAsync(Loan loan, int gracePeriodDays, CancellationToken ct = default);
+    Task<Fine?> CalculateOverdueFineAsync(Loan loan, int gracePeriodDays, decimal? dailyOverdueRate = null, CancellationToken ct = default);
     Task<ServiceResult<FineResponse>> CreateLostFineAsync(CreateOtherFineRequest request, CancellationToken ct = default);
     Task<ServiceResult<FineResponse>> CreateDamagedFineAsync(CreateOtherFineRequest request, CancellationToken ct = default);
     Task<ServiceResult<FineResponse>> RecordPaymentAsync(Guid fineId, RecordPaymentRequest request, CancellationToken ct = default);
     Task<ServiceResult<FineResponse>> WaiveAsync(Guid fineId, WaiveFineRequest request, Guid resolvedByUserId, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<FineResponse>>> GetFinesForMemberAsync(Guid memberId, int page = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<FineResponse>>> GetFinesForMemberCallerAsync(Guid memberId, Guid? callerUserId, bool isStaff, int page = 1, int pageSize = 20, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<FineResponse>>> SearchAsync(Guid? memberId, FineStatus? status, int page = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<FineResponse>>> SearchForCallerAsync(Guid? memberId, FineStatus? status, Guid? callerUserId, bool isStaff, int page = 1, int pageSize = 20, CancellationToken ct = default);
     Task<decimal> GetUnpaidBalanceAsync(Guid memberId, CancellationToken ct = default);
 }

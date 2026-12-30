@@ -7,6 +7,8 @@ import { ThemeService } from '../../core/services/theme.service';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { SkeletonComponent } from '../../shared/ui/skeleton.component';
+import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
 
 interface HoldItem {
   id: string;
@@ -40,21 +42,24 @@ interface MemberOption {
 @Component({
   selector: 'app-holds',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
   template: `
     <div class="page">
       <div class="page-header">
         <div>
           <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Queue', 'कतार') }}</div>
-          <h1>{{ themeService.t('Holds & reservations', 'आरक्षण और होल्ड') }}</h1>
-          <p class="subtitle">{{ themeService.t('Place holds by book title or ISBN, track pickup windows, and manage queues.', 'शीर्षक या ISBN से आरक्षण करें और पिकअप समय ट्रैक करें।') }}</p>
+          <h1>{{ authService.hasPermission('holds.manage') ? themeService.t('Holds & reservations', 'आरक्षण और होल्ड') : themeService.t('Your holds', 'आपके आरक्षण') }}</h1>
+          <p class="subtitle">{{ authService.hasPermission('holds.manage') ? themeService.t('Place holds by book title or ISBN, track pickup windows, and manage queues.', 'शीर्षक या ISBN से आरक्षण करें और पिकअप समय ट्रैक करें।') : themeService.t('Books you have reserved. We will keep a copy aside for you as soon as one is available.', 'आपके द्वारा आरक्षित पुस्तकें। प्रति उपलब्ध होते ही हम आपके लिए रख देंगे।') }}</p>
         </div>
         <button type="button" appMagnetic class="add-btn" (click)="togglePlaceForm()">
           {{ showPlace() ? themeService.t('Close', 'बंद करें') : themeService.t('+ Place hold', '+ आरक्षण करें') }}
         </button>
       </div>
 
-      <div class="alert error" *ngIf="error()">{{ error() }}</div>
+      <div class="alert error" *ngIf="error()">
+        <span>{{ error() }}</span>
+        <button type="button" class="mini-btn" style="margin-left:10px;" (click)="loadHolds()">{{ themeService.t('Retry', 'पुनः प्रयास करें') }}</button>
+      </div>
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
 
       <form *ngIf="showPlace()" (ngSubmit)="placeHold()" class="card form-card">
@@ -90,7 +95,7 @@ interface MemberOption {
           </div>
         </div>
 
-        <button type="submit" class="save-btn" [disabled]="!selectedBookId">Confirm hold</button>
+        <button type="submit" class="save-btn" [appLoading]="placingHold()" [disabled]="!selectedBookId">Confirm hold</button>
       </form>
 
       <div class="card">
@@ -120,7 +125,10 @@ interface MemberOption {
                 <td data-label="Placed">{{ h.placedOnUtc | date:'mediumDate' }}</td>
                 <td data-label="Assigned copy" class="mono">{{ h.assignedBarcode || '—' }}</td>
                 <td data-label="Expires">{{ h.expiresOnUtc ? (h.expiresOnUtc | date:'mediumDate') : '—' }}</td>
-                <td data-label="Status"><span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span></td>
+                <td data-label="Status">
+                  <span class="pill" [ngClass]="h.status.toLowerCase()">• {{ h.status }}</span>
+                  <div class="sub" *ngIf="!authService.hasPermission('holds.manage')">{{ holdNote(h) }}</div>
+                </td>
                 <td class="actions" [class.empty-actions]="h.status !== 'Waiting' && h.status !== 'ReadyForPickup'">
                   <app-hold-button
                     *ngIf="h.status === 'Waiting' || h.status === 'ReadyForPickup'"
@@ -134,13 +142,13 @@ interface MemberOption {
         </ng-container>
 
         <ng-template #skel>
-          <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
+          <app-skeleton shape="table" [count]="4" [columns]="5"></app-skeleton>
         </ng-template>
       </div>
 
       <div class="card">
         <div class="catalog-head">
-          <h3 class="section-title">{{ themeService.t('All library books', 'सभी पुस्तकालय पुस्तकें') }} ({{ filteredBooks().length }})</h3>
+          <h3 class="section-title">{{ authService.hasPermission('holds.manage') ? themeService.t('All library books', 'सभी पुस्तकालय पुस्तकें') : themeService.t('Browse books you can reserve', 'आरक्षित करने योग्य पुस्तकें') }} ({{ filteredBooks().length }})</h3>
           <input class="inline-search" [(ngModel)]="bookFilter" [placeholder]="themeService.t('Filter by title or ISBN...', 'शीर्षक या ISBN से फ़िल्टर करें...')" />
         </div>
         <table class="holds-table resp-table">
@@ -193,6 +201,7 @@ interface MemberOption {
     .holds-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
     .holds-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; }
     .title { font-weight: 600; }
+    .sub { font-size: 12px; color: #78766E; margin-top: 4px; }
     .mono { font-family: ui-monospace, monospace; font-size: 12.5px; }
     .actions { text-align: right; }
     .mini-btn { border: 1px solid #E2DFD7; background: #FAF9F6; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -215,6 +224,7 @@ interface MemberOption {
 })
 export class HoldsComponent implements OnInit {
   readonly loading = signal(true);
+  readonly placingHold = signal(false);
   readonly showPlace = signal(false);
   readonly holds = signal<HoldItem[]>([]);
   readonly books = signal<BookOption[]>([]);
@@ -268,6 +278,21 @@ export class HoldsComponent implements OnInit {
     }
   }
 
+  holdNote(h: HoldItem): string {
+    if (h.status === 'Waiting') {
+      return h.queuePosition ? `You are #${h.queuePosition} in the queue for this book.` : 'You are in the queue for this book.';
+    }
+    if (h.status === 'ReadyForPickup') {
+      const copy = h.assignedBarcode ? ` (copy ${h.assignedBarcode})` : '';
+      const by = h.expiresOnUtc ? ` — please pick it up by ${new Date(h.expiresOnUtc).toLocaleDateString()}` : '';
+      return `A copy is waiting for you${copy}${by}.`;
+    }
+    if (h.status === 'Fulfilled') return 'You borrowed this book.';
+    if (h.status === 'Expired') return 'This hold expired before pickup.';
+    if (h.status === 'Cancelled') return 'You cancelled this hold.';
+    return '';
+  }
+
   togglePlaceForm(): void {
     this.showPlace.set(!this.showPlace());
   }
@@ -314,15 +339,20 @@ export class HoldsComponent implements OnInit {
     const payload: Record<string, string> = { bookId: this.selectedBookId };
     if (this.selectedMemberId) payload['memberId'] = this.selectedMemberId;
 
+    this.placingHold.set(true);
     this.http.post<HoldItem>('/api/holds', payload).subscribe({
       next: () => {
+        this.placingHold.set(false);
         this.info.set('Hold placed.');
         this.showPlace.set(false);
         this.selectedBookId = '';
         this.selectedMemberId = '';
         this.loadHolds();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Could not place hold.')
+      error: (err) => {
+        this.placingHold.set(false);
+        this.error.set(err?.error?.detail || 'Could not place hold.');
+      }
     });
   }
 

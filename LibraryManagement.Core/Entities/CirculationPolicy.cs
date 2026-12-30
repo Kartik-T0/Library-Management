@@ -13,6 +13,7 @@ public class CirculationPolicy : ITenantOwned
     public bool AllowRenewalWhenOverdue { get; set; } = false;
     public bool BlockRenewalWhenHeld { get; set; } = true;
     public int GracePeriodDays { get; set; } = 0;
+    public decimal DailyOverdueRate { get; set; } = 5.00m;
     public decimal? FineBlockThreshold { get; set; }
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
 }

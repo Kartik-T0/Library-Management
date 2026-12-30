@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using LibraryManagement.Core.Enums;
+using LibraryManagement.Core.Helpers;
 using LibraryManagement.Core.Interfaces;
 using LibraryManagement.Repository.Data;
 using LibraryManagement.Service.Interfaces;
@@ -500,4 +501,53 @@ public class ReportService(
 
     private static string FormatMonthLabel(int year, int month) =>
         new DateOnly(year, month, 1).ToString("MMM yyyy", CultureInfo.InvariantCulture);
+
+    public byte[] FormatMonthlyCountCsv(IReadOnlyList<MonthlyCountRow> rows) =>
+        CsvFormatter.FormatUtf8Bytes(
+            ["Year", "Month", "Label", "Count"],
+            rows.Select(r => new[]
+            {
+                r.Year.ToString(CultureInfo.InvariantCulture),
+                r.Month.ToString(CultureInfo.InvariantCulture),
+                r.Label,
+                r.Count.ToString(CultureInfo.InvariantCulture)
+            }));
+
+    public byte[] FormatMostBorrowedCsv(IReadOnlyList<MostBorrowedTitleRow> rows) =>
+        CsvFormatter.FormatUtf8Bytes(
+            ["BookId", "Title", "Author", "Isbn", "Category", "BorrowCount"],
+            rows.Select(r => new[]
+            {
+                r.BookId.ToString(),
+                r.Title,
+                r.Author,
+                r.Isbn,
+                r.Category,
+                r.BorrowCount.ToString(CultureInfo.InvariantCulture)
+            }));
+
+    public byte[] FormatOverdueByMemberCsv(IReadOnlyList<OverdueByMemberRow> rows) =>
+        CsvFormatter.FormatUtf8Bytes(
+            ["MemberId", "MembershipId", "MemberName", "Email", "OverdueCount", "EarliestDueOnUtc"],
+            rows.Select(r => new[]
+            {
+                r.MemberId.ToString(),
+                r.MembershipId,
+                r.MemberName,
+                r.Email,
+                r.OverdueCount.ToString(CultureInfo.InvariantCulture),
+                r.EarliestDueOnUtc.ToString("O", CultureInfo.InvariantCulture)
+            }));
+
+    public byte[] FormatFinesCollectedCsv(IReadOnlyList<FinesCollectedMonthRow> rows) =>
+        CsvFormatter.FormatUtf8Bytes(
+            ["Year", "Month", "Label", "FineCount", "TotalAmount"],
+            rows.Select(r => new[]
+            {
+                r.Year.ToString(CultureInfo.InvariantCulture),
+                r.Month.ToString(CultureInfo.InvariantCulture),
+                r.Label,
+                r.FineCount.ToString(CultureInfo.InvariantCulture),
+                r.TotalAmount.ToString("F2", CultureInfo.InvariantCulture)
+            }));
 }

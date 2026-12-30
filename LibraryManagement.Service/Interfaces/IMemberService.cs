@@ -15,7 +15,8 @@ public record MemberResponse(
     DateTime JoinedOnUtc,
     DateTime ExpiresOnUtc,
     DateTime CreatedAtUtc,
-    DateTime UpdatedAtUtc);
+    DateTime UpdatedAtUtc,
+    string Role = "Member");
 
 public record PagedResult<T>(IReadOnlyList<T> Items, int TotalCount, int Page, int PageSize);
 
@@ -30,8 +31,14 @@ public class CreateMemberRequest
     [Required, EmailAddress, MaxLength(256)]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(30)]
+    [Required, RegularExpression(@"^\d{10}$", ErrorMessage = "Phone number must contain only digits and be exactly 10 digits.")]
     public string Phone { get; set; } = string.Empty;
+
+    [MaxLength(32)]
+    public string? Role { get; set; }
+
+    [MaxLength(128)]
+    public string? Password { get; set; }
 
     public DateTime? ExpiresOnUtc { get; set; }
 }
@@ -47,8 +54,14 @@ public class UpdateMemberRequest
     [Required, EmailAddress, MaxLength(256)]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(30)]
+    [Required, RegularExpression(@"^\d{10}$", ErrorMessage = "Phone number must contain only digits and be exactly 10 digits.")]
     public string Phone { get; set; } = string.Empty;
+
+    [MaxLength(32)]
+    public string? Role { get; set; }
+
+    [MaxLength(128)]
+    public string? Password { get; set; }
 
     public DateTime? ExpiresOnUtc { get; set; }
 }
@@ -64,7 +77,7 @@ public class UpdateOwnProfileRequest
     [Required, EmailAddress, MaxLength(256)]
     public string Email { get; set; } = string.Empty;
 
-    [MaxLength(30)]
+    [Required, RegularExpression(@"^\d{10}$", ErrorMessage = "Phone number must contain only digits and be exactly 10 digits.")]
     public string Phone { get; set; } = string.Empty;
 }
 
@@ -88,14 +101,15 @@ public record ServiceResult<T>(bool Succeeded, T? Data = default, string? Error 
 
 public interface IMemberService
 {
-    Task<ServiceResult<MemberResponse>> CreateAsync(CreateMemberRequest request, CancellationToken ct = default);
-    Task<ServiceResult<MemberResponse>> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default);
+    Task<ServiceResult<MemberResponse>> CreateAsync(CreateMemberRequest request, bool callerCanManageRoles = false, CancellationToken ct = default);
+    Task<ServiceResult<MemberResponse>> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default, bool callerCanManageRoles = true);
     Task<ServiceResult<MemberResponse>> SetStatusAsync(Guid id, MemberStatus status, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> GetByIdAsync(Guid id, CancellationToken ct = default);
-    Task<ServiceResult<PagedResult<MemberResponse>>> SearchAsync(string? search, int page = 1, int pageSize = 20, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<MemberResponse>>> SearchAsync(string? search, int page = 1, int pageSize = 20, string? roleFilter = null, bool callerCanManageRoles = false, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> GetOwnProfileAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> UpdateOwnProfileAsync(Guid userId, UpdateOwnProfileRequest request, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteOwnProfileAsync(Guid userId, CancellationToken ct = default);
     Task<ServiceResult<MemberResponse>> LinkUserAsync(Guid memberId, Guid userId, CancellationToken ct = default);
-    Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default);
+    Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default, bool callerCanManageRoles = true);
     Task<bool> IsEligibleToBorrowAsync(Guid memberId, CancellationToken ct = default);
 }

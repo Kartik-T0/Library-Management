@@ -82,6 +82,12 @@ public class CreateBookRequest
 
     [MaxLength(1000)]
     public string? CoverUrl { get; set; }
+
+    [Range(0, 100)]
+    public int InitialCopies { get; set; } = 0;
+
+    [MaxLength(120)]
+    public string? CopyLocation { get; set; }
 }
 
 public class UpdateBookRequest
@@ -109,6 +115,12 @@ public class UpdateBookRequest
 
     [MaxLength(1000)]
     public string? CoverUrl { get; set; }
+
+    [Range(0, 100)]
+    public int InitialCopies { get; set; } = 0;
+
+    [MaxLength(120)]
+    public string? CopyLocation { get; set; }
 }
 
 public class AddCopyRequest
@@ -128,6 +140,15 @@ public class UpdateCopyStatusRequest
     public byte[]? RowVersion { get; set; }
 }
 
+public class AddCopiesBatchRequest
+{
+    [Range(1, 100)]
+    public int Count { get; set; } = 1;
+
+    [MaxLength(120)]
+    public string? Location { get; set; }
+}
+
 public interface IBookService
 {
     Task<ServiceResult<BookResponse>> CreateAsync(CreateBookRequest request, CancellationToken ct = default);
@@ -140,4 +161,5 @@ public interface IBookService
     Task<ServiceResult<IReadOnlyList<BookCopyResponse>>> GetCopiesAsync(Guid bookId, CancellationToken ct = default);
     Task<ServiceResult<BookResponse>> UploadCoverAsync(Guid bookId, Stream content, string contentType, long length, CancellationToken ct = default);
     Task<ServiceResult<(string FullPath, string ContentType)>> GetCoverFileAsync(Guid bookId, CancellationToken ct = default);
+    Task<ServiceResult<IReadOnlyList<BookCopyResponse>>> AddCopiesBatchAsync(Guid bookId, AddCopiesBatchRequest request, CancellationToken ct = default);
 }

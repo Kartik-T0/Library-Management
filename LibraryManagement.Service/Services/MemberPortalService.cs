@@ -64,12 +64,23 @@ public partial class MemberPortalService(
             .Include(l => l.Member)
             .Where(l => l.MemberId == member.Id && l.IssuedOnUtc >= cutoff);
 
+        var policyResult = await circulationService.GetPolicyAsync(ct);
+        var dailyRate = policyResult.Data?.DailyOverdueRate ?? 5.00m;
+        var graceDays = policyResult.Data?.GracePeriodDays ?? 0;
+
         var total = await query.CountAsync(ct);
-        var items = await query
+        var rawItems = await query
             .OrderByDescending(l => l.IssuedOnUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(l => new LoanResponse(
+            .ToListAsync(ct);
+
+        var items = rawItems.Select(l =>
+        {
+            var effectiveDate = (l.ReturnedOnUtc ?? DateTime.UtcNow).Date;
+            var overdueDays = Math.Max(0, (effectiveDate - l.DueOnUtc.Date.AddDays(graceDays)).Days);
+            var fineAccum = overdueDays > 0 ? Math.Round(overdueDays * dailyRate, 2) : 0m;
+            return new LoanResponse(
                 l.Id,
                 l.BookCopyId,
                 l.BookCopy != null ? l.BookCopy.Barcode : string.Empty,
@@ -81,8 +92,10 @@ public partial class MemberPortalService(
                 l.ReturnedOnUtc,
                 l.RenewalCount,
                 l.Status,
-                0, 0m, "INR"))
-            .ToListAsync(ct);
+                overdueDays,
+                fineAccum,
+                "INR");
+        }).ToList();
 
         return ServiceResult<PagedResult<LoanResponse>>.Ok(new PagedResult<LoanResponse>(items, total, page, pageSize));
     }
@@ -349,7 +362,7 @@ public partial class MemberPortalService(
 
         if (approve)
         {
-            var renewResult = await circulationService.RenewAsync(req.LoanId, ct);
+            var renewResult = await circulationService.RenewAsync(req.LoanId, null, ct);
             if (!renewResult.Succeeded)
             {
                 return ServiceResult<RenewalRequestDto>.Fail(renewResult.Error ?? "Could not renew borrow.", renewResult.StatusCode);

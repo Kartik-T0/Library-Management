@@ -1,5 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using LibraryManagement.Service.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -15,63 +14,73 @@ public class AuthController(
     ILogger<AuthController> logger) : ControllerBase
 {
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterDto dto, CancellationToken ct)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken ct)
     {
-        var result = await authService.RegisterAsync(
-            new RegisterRequest(dto.Email, dto.Password, dto.FirstName, dto.LastName), ct);
-
+        var result = await authService.RegisterAsync(request, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginDto dto, CancellationToken ct)
+    public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var result = await authService.LoginAsync(new LoginRequest(dto.Email, dto.Password), ct);
-
+        var result = await authService.LoginAsync(request, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
 
     [HttpPost("refresh")]
-    public async Task<IActionResult> Refresh([FromBody] RefreshDto dto, CancellationToken ct)
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken ct)
     {
-        var result = await authService.RefreshAsync(new RefreshRequest(dto.RefreshToken), ct);
-
+        var result = await authService.RefreshAsync(request, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
 
     [HttpPost("logout")]
-    public async Task<IActionResult> Logout([FromBody] LogoutDto dto, CancellationToken ct)
+    public async Task<IActionResult> Logout([FromBody] LogoutRequest request, CancellationToken ct)
     {
-        await authService.LogoutAsync(new LogoutRequest(dto.RefreshToken), ct);
+        await authService.LogoutAsync(request, ct);
         return Ok(new { message = "Logged out." });
     }
 
     [HttpPost("forgot-password")]
-    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto, CancellationToken ct)
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
     {
-        var result = await authService.RequestPasswordResetAsync(new ForgotPasswordRequest(dto.Email), ct);
+        var result = await authService.RequestPasswordResetAsync(request, ct);
         if (result.Succeeded && !string.IsNullOrEmpty(result.Data) && environment.IsDevelopment())
         {
-            logger.LogInformation("Password reset token for {Email}: {ResetToken}", dto.Email, result.Data);
+            logger.LogInformation("Password reset token for {Email}: {ResetToken}", request.Email, result.Data);
         }
 
         return Ok(new { message = "If an account exists for that email, a password reset link has been sent." });
     }
 
     [HttpPost("reset-password")]
-    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto, CancellationToken ct)
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken ct)
     {
-        var result = await authService.ResetPasswordAsync(
-            new ResetPasswordRequest(dto.Email, dto.Token, dto.NewPassword), ct);
-
+        var result = await authService.ResetPasswordAsync(request, ct);
         return result.Succeeded
             ? Ok(new { message = "Password has been reset." })
+            : StatusCode(result.StatusCode, new { error = result.Error });
+    }
+
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
+    {
+        var rawId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(JwtRegisteredClaimNames.Sub);
+        if (!Guid.TryParse(rawId, out var userId))
+        {
+            return Unauthorized(new { error = "User identity not found." });
+        }
+
+        var result = await authService.ChangePasswordAsync(userId, request, ct);
+        return result.Succeeded
+            ? Ok(new { message = "Password updated successfully." })
             : StatusCode(result.StatusCode, new { error = result.Error });
     }
 
@@ -84,41 +93,5 @@ public class AuthController(
         var tenantId = User.FindFirstValue("tenant_id");
 
         return Ok(new { id, email, tenantId });
-    }
-
-    public class RegisterDto
-    {
-        [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-        [Required, MinLength(8)] public string Password { get; set; } = string.Empty;
-        [Required, MaxLength(100)] public string FirstName { get; set; } = string.Empty;
-        [Required, MaxLength(100)] public string LastName { get; set; } = string.Empty;
-    }
-
-    public class LoginDto
-    {
-        [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-        [Required] public string Password { get; set; } = string.Empty;
-    }
-
-    public class RefreshDto
-    {
-        [Required] public string RefreshToken { get; set; } = string.Empty;
-    }
-
-    public class LogoutDto
-    {
-        [Required] public string RefreshToken { get; set; } = string.Empty;
-    }
-
-    public class ForgotPasswordDto
-    {
-        [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-    }
-
-    public class ResetPasswordDto
-    {
-        [Required, EmailAddress] public string Email { get; set; } = string.Empty;
-        [Required] public string Token { get; set; } = string.Empty;
-        [Required, MinLength(8)] public string NewPassword { get; set; } = string.Empty;
     }
 }

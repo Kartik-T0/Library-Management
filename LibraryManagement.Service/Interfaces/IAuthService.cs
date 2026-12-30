@@ -1,13 +1,33 @@
-﻿namespace LibraryManagement.Service.Interfaces;
+﻿using System.ComponentModel.DataAnnotations;
 
-public record RegisterRequest(string Email, string Password, string FirstName, string LastName);
-public record LoginRequest(string Email, string Password);
-public record RefreshRequest(string RefreshToken);
-public record LogoutRequest(string RefreshToken);
-public record ForgotPasswordRequest(string Email);
-public record ResetPasswordRequest(string Email, string Token, string NewPassword);
+namespace LibraryManagement.Service.Interfaces;
 
-public record AuthTokensResponse(string AccessToken, string RefreshToken, DateTime AccessTokenExpiresAtUtc);
+public record RegisterRequest(
+    [Required, EmailAddress] string Email,
+    [Required, MinLength(8)] string Password,
+    [Required, MaxLength(100)] string FirstName,
+    [Required, MaxLength(100)] string LastName);
+
+public record LoginRequest(
+    [Required, EmailAddress] string Email,
+    [Required] string Password);
+
+public record RefreshRequest([Required] string RefreshToken);
+
+public record LogoutRequest([Required] string RefreshToken);
+
+public record ForgotPasswordRequest([Required, EmailAddress] string Email);
+
+public record ResetPasswordRequest(
+    [Required, EmailAddress] string Email,
+    [Required] string Token,
+    [Required, MinLength(8)] string NewPassword);
+
+public record ChangePasswordRequest(
+    [Required] string CurrentPassword,
+    [Required, MinLength(8)] string NewPassword);
+
+public record AuthTokensResponse(string AccessToken, string RefreshToken, DateTime AccessTokenExpiresAtUtc, bool MustChangePassword = false);
 
 public record AuthResult<T>(bool Succeeded, T? Data = default, string? Error = null, int StatusCode = 200)
 {
@@ -23,4 +43,5 @@ public interface IAuthService
     Task<AuthResult<bool>> LogoutAsync(LogoutRequest request, CancellationToken ct = default);
     Task<AuthResult<string?>> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct = default);
     Task<AuthResult<bool>> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct = default);
+    Task<AuthResult<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default);
 }

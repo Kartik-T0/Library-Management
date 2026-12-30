@@ -197,7 +197,7 @@ import { ThemeService } from '../../core/services/theme.service';
   styles: [`
     .topbar { position: fixed; top: 0; left: 224px; right: 0; height: 64px; background: color-mix(in srgb, var(--bg-surface, #FAF9F6) 86%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-color, #ECEAE4); display: flex; align-items: center; justify-content: space-between; padding: 0 28px; box-sizing: border-box; z-index: 25; transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
     .topbar.expanded { left: 0; padding-left: 64px; }
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
       .topbar, .topbar.expanded { left: 0 !important; padding: 0 12px 0 56px; }
       .menu-toggle-btn { top: 15px; left: 12px; z-index: 50; }
       .notices-menu, .prefs-menu { position: fixed !important; top: 64px !important; left: 12px !important; right: 12px !important; width: auto !important; min-width: 0 !important; max-height: calc(100vh - 80px) !important; }

@@ -10,7 +10,7 @@ namespace LibraryManagement.Server.Controllers;
 
 [ApiController]
 [Route("api")]
-public class FinesController(IFineService fineService, IMemberService memberService) : ControllerBase
+public class FinesController(IFineService fineService) : ControllerBase
 {
     [Authorize(Policy = Permissions.FinesView)]
     [HttpGet("fines")]
@@ -22,19 +22,7 @@ public class FinesController(IFineService fineService, IMemberService memberServ
         CancellationToken ct = default)
     {
         var isStaff = User.HasClaim(Permissions.ClaimType, Permissions.FinesManage);
-        if (!isStaff)
-        {
-            var userId = GetUserId();
-            if (!userId.HasValue) return Unauthorized();
-            var profile = await memberService.GetOwnProfileAsync(userId.Value, ct);
-            if (!profile.Succeeded)
-            {
-                return Ok(new PagedResult<FineResponse>([], 0, page, pageSize));
-            }
-            memberId = profile.Data!.Id;
-        }
-
-        var result = await fineService.SearchAsync(memberId, status, page, pageSize, ct);
+        var result = await fineService.SearchForCallerAsync(memberId, status, GetUserId(), isStaff, page, pageSize, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : Problem(detail: result.Error, statusCode: result.StatusCode);
@@ -49,18 +37,7 @@ public class FinesController(IFineService fineService, IMemberService memberServ
         CancellationToken ct = default)
     {
         var isStaff = User.HasClaim(Permissions.ClaimType, Permissions.FinesManage);
-        if (!isStaff)
-        {
-            var userId = GetUserId();
-            if (!userId.HasValue) return Unauthorized();
-            var profile = await memberService.GetOwnProfileAsync(userId.Value, ct);
-            if (!profile.Succeeded || profile.Data!.Id != id)
-            {
-                return Forbid();
-            }
-        }
-
-        var result = await fineService.GetFinesForMemberAsync(id, page, pageSize, ct);
+        var result = await fineService.GetFinesForMemberCallerAsync(id, GetUserId(), isStaff, page, pageSize, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : Problem(detail: result.Error, statusCode: result.StatusCode);

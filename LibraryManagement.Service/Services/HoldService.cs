@@ -213,6 +213,34 @@ public class HoldService(
         return ServiceResult<PagedResult<HoldResponse>>.Ok(new PagedResult<HoldResponse>(items, totalCount, page, pageSize));
     }
 
+    public async Task<ServiceResult<PagedResult<HoldResponse>>> SearchForCallerAsync(
+        Guid? memberId,
+        HoldStatus? status,
+        Guid? currentUserId,
+        bool isStaff,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        if (!isStaff)
+        {
+            if (!currentUserId.HasValue)
+            {
+                return ServiceResult<PagedResult<HoldResponse>>.Fail("Unauthorized.", 401);
+            }
+
+            var profile = await memberService.GetOwnProfileAsync(currentUserId.Value, ct);
+            if (!profile.Succeeded)
+            {
+                return ServiceResult<PagedResult<HoldResponse>>.Ok(new PagedResult<HoldResponse>([], 0, page, pageSize));
+            }
+
+            memberId = profile.Data!.Id;
+        }
+
+        return await SearchAsync(memberId, status, page, pageSize, ct);
+    }
+
     public async Task<ServiceResult<PagedResult<HoldResponse>>> GetHoldsForMemberAsync(
         Guid memberId,
         int page = 1,

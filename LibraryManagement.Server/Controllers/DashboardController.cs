@@ -7,13 +7,14 @@ namespace LibraryManagement.Server.Controllers;
 
 [ApiController]
 [Route("api/dashboard")]
-[Authorize(Policy = Permissions.ReportsView)]
+[Authorize(Policy = Permissions.BooksView)]
 public class DashboardController(IDashboardService dashboardService) : ControllerBase
 {
     [HttpGet("counts")]
     public async Task<IActionResult> GetCounts(CancellationToken ct)
     {
-        var result = await dashboardService.GetCountsAsync(ct);
+        var includeStaffMetrics = User.HasClaim(Permissions.ClaimType, Permissions.ReportsView);
+        var result = await dashboardService.GetCountsAsync(includeStaffMetrics, ct);
         return result.Succeeded
             ? Ok(result.Data)
             : Problem(detail: result.Error, statusCode: result.StatusCode);

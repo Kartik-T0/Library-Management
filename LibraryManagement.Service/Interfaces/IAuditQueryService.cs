@@ -34,6 +34,15 @@ public record AuditFilterOptionsDto(
 
 public interface IAuditQueryService
 {
+    ServiceResult<AuditQueryFilter> BuildFilter(
+        string? entityType,
+        string? entityId,
+        Guid? userId,
+        string? action,
+        DateOnly? from,
+        DateOnly? to,
+        int page = 1,
+        int pageSize = 25);
     Task<ServiceResult<AuditFilterOptionsDto>> GetFilterOptionsAsync(
         CancellationToken ct = default);
 
@@ -46,6 +55,10 @@ public interface IAuditQueryService
         CancellationToken ct = default);
 
     Task<ServiceResult<IReadOnlyList<AuditEntryDto>>> ExportCsvAsync(
+        AuditQueryFilter filter,
+        CancellationToken ct = default);
+
+    Task<ServiceResult<byte[]>> ExportCsvBytesAsync(
         AuditQueryFilter filter,
         CancellationToken ct = default);
 }

@@ -24,6 +24,9 @@ public class AuthService(
 {
     private readonly JwtOptions _jwt = jwtOptions.Value;
 
+    /// <summary>User claim set when staff create an account with a temporary password; removed once the user sets their own.</summary>
+    public const string MustChangePasswordClaim = "must_change_password";
+
     private static string CapitalizeName(string value)
     {
         var trimmed = value.Trim();
@@ -174,7 +177,9 @@ public class AuthService(
 
         await userManager.ResetAccessFailedCountAsync(matchedUser);
         var tokens = await IssueTokensAsync(matchedUser, ct);
-        return AuthResult<AuthTokensResponse>.Ok(tokens);
+        var userClaims = await userManager.GetClaimsAsync(matchedUser);
+        var mustChange = userClaims.Any(c => c.Type == MustChangePasswordClaim && c.Value == "true");
+        return AuthResult<AuthTokensResponse>.Ok(tokens with { MustChangePassword = mustChange });
     }
 
     public async Task<AuthResult<AuthTokensResponse>> RefreshAsync(RefreshRequest request, CancellationToken ct = default)
@@ -263,6 +268,30 @@ public class AuthService(
         {
             var errors = string.Join("; ", result.Errors.Select(e => e.Description));
             return AuthResult<bool>.Fail(errors, 400);
+        }
+
+        return AuthResult<bool>.Ok(true);
+    }
+
+    public async Task<AuthResult<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken ct = default)
+    {
+        var user = await userManager.FindByIdAsync(userId.ToString());
+        if (user is null)
+        {
+            return AuthResult<bool>.Fail("User not found.", 404);
+        }
+
+        var res = await userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
+        if (!res.Succeeded)
+        {
+            var err = string.Join(" ", res.Errors.Select(e => e.Description));
+            return AuthResult<bool>.Fail(string.IsNullOrWhiteSpace(err) ? "Could not change password." : err, 400);
+        }
+
+        var existingClaims = await userManager.GetClaimsAsync(user);
+        foreach (var c in existingClaims.Where(c => c.Type == MustChangePasswordClaim))
+        {
+            await userManager.RemoveClaimAsync(user, c);
         }
 
         return AuthResult<bool>.Ok(true);

@@ -27,6 +27,7 @@ public record CirculationPolicyDto(
     bool AllowRenewalWhenOverdue,
     bool BlockRenewalWhenHeld,
     int GracePeriodDays,
+    decimal DailyOverdueRate,
     decimal? FineBlockThreshold,
     DateTime? UpdatedAtUtc);
 
@@ -51,6 +52,9 @@ public class UpdateCirculationPolicyRequest
     public int GracePeriodDays { get; set; }
 
     [Range(0, 10000)]
+    public decimal DailyOverdueRate { get; set; } = 5.00m;
+
+    [Range(0, 10000)]
     public decimal? FineBlockThreshold { get; set; }
 }
 
@@ -61,6 +65,15 @@ public class IssueLoanRequest
 
     [Required]
     public Guid MemberId { get; set; }
+
+    [Range(1, 365)]
+    public int? LoanDays { get; set; }
+}
+
+public class RenewLoanRequest
+{
+    [Range(1, 365)]
+    public int? RenewalDays { get; set; }
 }
 
 public interface ICirculationService
@@ -69,7 +82,7 @@ public interface ICirculationService
     Task<ServiceResult<CirculationPolicyDto>> UpdatePolicyAsync(UpdateCirculationPolicyRequest request, CancellationToken ct = default);
     Task<ServiceResult<LoanResponse>> IssueAsync(IssueLoanRequest request, CancellationToken ct = default);
     Task<ServiceResult<LoanResponse>> ReturnAsync(Guid loanId, CancellationToken ct = default);
-    Task<ServiceResult<LoanResponse>> RenewAsync(Guid loanId, CancellationToken ct = default);
+    Task<ServiceResult<LoanResponse>> RenewAsync(Guid loanId, int? renewalDays = null, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<LoanResponse>>> SearchAsync(Guid? memberId, LoanStatus? status, int page = 1, int pageSize = 20, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<LoanResponse>>> GetOverdueAsync(int page = 1, int pageSize = 20, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<LoanResponse>>> GetLoansForMemberAsync(Guid memberId, int page = 1, int pageSize = 20, CancellationToken ct = default);

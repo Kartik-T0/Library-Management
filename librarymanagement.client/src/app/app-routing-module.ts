@@ -11,7 +11,6 @@ import { FinesComponent } from './features/fines/fines.component';
 import { SettingsComponent } from './features/settings/settings.component';
 import { ReportsComponent } from './features/reports/reports.component';
 import { AuditComponent } from './features/audit/audit.component';
-import { PlaceholderPageComponent } from './features/placeholder/placeholder-page.component';
 import { permissionGuard } from './core/guards/permission.guard';
 
 const routes: Routes = [
@@ -21,6 +20,7 @@ const routes: Routes = [
     path: '',
     component: TenantShellComponent,
     canActivate: [permissionGuard],
+    canActivateChild: [permissionGuard],
     children: [
       { path: '', redirectTo: 'overview', pathMatch: 'full' },
       { path: 'overview', component: OverviewComponent },
@@ -31,8 +31,7 @@ const routes: Routes = [
       { path: 'fines', component: FinesComponent, canActivate: [permissionGuard], data: { permission: 'fines.view' } },
       { path: 'reports', component: ReportsComponent, canActivate: [permissionGuard], data: { permission: 'reports.view' } },
       { path: 'audit', component: AuditComponent, canActivate: [permissionGuard], data: { permission: 'audit.view' } },
-      { path: 'settings', component: SettingsComponent, canActivate: [permissionGuard], data: { permission: 'tenant.manage' } },
-      { path: 'help', component: PlaceholderPageComponent, data: { title: 'Help center' } }
+      { path: 'settings', component: SettingsComponent, canActivate: [permissionGuard], data: { permission: 'tenant.manage' } }
     ]
   },
   { path: '**', redirectTo: 'overview' }

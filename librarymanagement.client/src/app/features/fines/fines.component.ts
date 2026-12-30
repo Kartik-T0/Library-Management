@@ -6,6 +6,8 @@ import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { SkeletonComponent } from '../../shared/ui/skeleton.component';
+import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
 
 interface FineItem {
   id: string;
@@ -32,7 +34,7 @@ interface MemberOption {
 @Component({
   selector: 'app-fines',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent],
+  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
   template: `
     <div class="page">
       <div class="page-header">
@@ -42,7 +44,7 @@ interface MemberOption {
           <p class="subtitle">
             {{ authService.hasPermission('fines.manage')
               ? themeService.t('Track overdue charges, record desk cash payments, and manage waivers (INR).', 'बकाया शुल्क, नकद भुगतान और छूट (INR) प्रबंधित करें।')
-              : themeService.t('View your overdue charges and payment status (INR).', 'अपना बकाया जुर्माना और भुगतान स्थिति देखें (INR)।') }}
+              : themeService.t('Here is what you owe the library, why you were charged, and what you have already paid (INR).', 'आप पर लाइब्रेरी का कितना बकाया है, कारण क्या है और आपने कितना भुगतान किया है (INR)।') }}
           </p>
         </div>
         <button *ngIf="authService.hasPermission('fines.manage')" type="button" appMagnetic class="add-btn" (click)="showAdd.set(!showAdd())">
@@ -50,8 +52,21 @@ interface MemberOption {
         </button>
       </div>
 
-      <div class="alert error" *ngIf="error()">{{ error() }}</div>
+      <div class="alert error" *ngIf="error()">
+        <span>{{ error() }}</span>
+        <button type="button" class="mini-btn" style="margin-left:10px;" (click)="loadFines()">{{ themeService.t('Retry', 'पुनः प्रयास करें') }}</button>
+      </div>
       <div class="alert success" *ngIf="info()">{{ info() }}</div>
+
+      <div class="card my-summary" *ngIf="!authService.hasPermission('fines.manage') && !loading()">
+        <div *ngIf="totalOwed() > 0; else allClear">
+          {{ themeService.t('You currently owe', 'आप पर अभी बकाया है') }} <strong>₹{{ totalOwed() | number:'1.2-2' }}</strong>
+          {{ themeService.t('across', 'कुल') }} {{ unpaidCount() }} {{ themeService.t('unpaid fine(s). Please clear it at the library desk.', 'अवैतनिक जुर्माने। कृपया लाइब्रेरी डेस्क पर भुगतान करें।') }}
+        </div>
+        <ng-template #allClear>
+          {{ themeService.t('You have no pending fines. Thanks for returning your books on time!', 'आपका कोई जुर्माना बकाया नहीं है। समय पर पुस्तकें लौटाने के लिए धन्यवाद!') }}
+        </ng-template>
+      </div>
 
       <form *ngIf="showAdd() && authService.hasPermission('fines.manage')" (ngSubmit)="createFine()" class="card form-card">
         <h3>Record lost or damaged fine</h3>
@@ -91,7 +106,7 @@ interface MemberOption {
             <input [(ngModel)]="newFine.notes" name="notes" placeholder="Replacement / damage details" />
           </label>
         </div>
-        <button type="submit" class="save-btn" [disabled]="!newFine.memberId || !newFine.type">Record fine</button>
+        <button type="submit" class="save-btn" [appLoading]="creatingFine()" [disabled]="!newFine.memberId || !newFine.type">Record fine</button>
       </form>
 
       <div class="card">
@@ -117,9 +132,10 @@ interface MemberOption {
                 <td [attr.data-label]="authService.hasPermission('fines.manage') ? 'Member' : 'Details'">
                   <div>
                     <div class="name" *ngIf="authService.hasPermission('fines.manage')">{{ f.memberName }}</div>
+                    <div class="name" *ngIf="!authService.hasPermission('fines.manage')">{{ f.reason }}</div>
+                    <div class="sub" *ngIf="!authService.hasPermission('fines.manage')">{{ myFineSentence(f) }}</div>
                     <div class="sub" *ngIf="f.notes">{{ f.notes }}</div>
                     <div class="sub" *ngIf="f.waiverReason">Waiver: {{ f.waiverReason }}</div>
-                    <div class="sub" *ngIf="!authService.hasPermission('fines.manage') && !f.notes && !f.waiverReason">—</div>
                   </div>
                 </td>
                 <td data-label="Reason">{{ f.reason }}</td>
@@ -140,8 +156,77 @@ interface MemberOption {
         </ng-container>
 
         <ng-template #skel>
-          <div class="sk-row" *ngFor="let r of [1,2,3]"></div>
+          <app-skeleton shape="table" [count]="4" [columns]="6"></app-skeleton>
         </ng-template>
+      </div>
+
+      <!-- Record cash payment modal -->
+      <div class="modal-backdrop" *ngIf="payingFine() as pf" (click)="closePayModal()">
+        <div class="modal-card action-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Cash Payment', 'नकद भुगतान') }}</div>
+              <h2>{{ pf.memberName }}</h2>
+              <p class="sub">{{ pf.reason }} · {{ themeService.t('Balance:', 'शेष:') }} ₹{{ pf.balanceRemaining | number:'1.2-2' }}</p>
+            </div>
+            <button type="button" class="close-btn" (click)="closePayModal()">✕</button>
+          </div>
+          <div class="alert error" *ngIf="modalError()">{{ modalError() }}</div>
+          <form (ngSubmit)="submitPayment()">
+            <label>
+              <span class="field-label">{{ themeService.t('Payment amount (INR)', 'भुगतान राशि (INR)') }} *</span>
+              <input
+                type="number"
+                min="0.01"
+                [max]="pf.balanceRemaining"
+                step="0.01"
+                [(ngModel)]="paymentAmount"
+                name="payAmt"
+                required
+                autofocus />
+            </label>
+            <div class="modal-actions">
+              <button type="button" class="mini-btn" (click)="closePayModal()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
+              <button type="submit" class="save-btn" [appLoading]="submittingModal()" [disabled]="submittingModal() || !paymentAmount || paymentAmount <= 0 || paymentAmount > pf.balanceRemaining">
+                {{ submittingModal() ? themeService.t('Recording...', 'दर्ज हो रहा है...') : themeService.t('Record payment', 'भुगतान दर्ज करें') }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Waive fine modal -->
+      <div class="modal-backdrop" *ngIf="waivingFine() as wf" (click)="closeWaiveModal()">
+        <div class="modal-card action-modal" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <div>
+              <div class="eyebrow"><span class="dot"></span> {{ themeService.t('Waive Fine', 'जुर्माना माफ़ करें') }}</div>
+              <h2>{{ wf.memberName }}</h2>
+              <p class="sub">{{ wf.reason }} · {{ themeService.t('Balance:', 'शेष:') }} ₹{{ wf.balanceRemaining | number:'1.2-2' }}</p>
+            </div>
+            <button type="button" class="close-btn" (click)="closeWaiveModal()">✕</button>
+          </div>
+          <div class="alert error" *ngIf="modalError()">{{ modalError() }}</div>
+          <form (ngSubmit)="submitWaive()">
+            <label>
+              <span class="field-label">{{ themeService.t('Waiver reason', 'माफ़ी का कारण') }} *</span>
+              <textarea
+                [(ngModel)]="waiverReason"
+                name="waiveReason"
+                rows="3"
+                required
+                minlength="3"
+                [placeholder]="themeService.t('Enter reason for waiving this fine (min 3 characters)...', 'जुर्माना माफ़ करने का कारण दर्ज करें...')"
+                autofocus></textarea>
+            </label>
+            <div class="modal-actions">
+              <button type="button" class="mini-btn" (click)="closeWaiveModal()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
+              <button type="submit" class="save-btn" [appLoading]="submittingModal()" [disabled]="submittingModal() || waiverReason.trim().length < 3">
+                {{ submittingModal() ? themeService.t('Waiving...', 'माफ़ किया जा रहा है...') : themeService.t('Waive fine', 'जुर्माना माफ़ करें') }}
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </div>
   `,
@@ -161,7 +246,7 @@ interface MemberOption {
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
     label, .form-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
     .field-label { padding-left: 4px; }
-    input, select { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; }
+    input, select, textarea { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; background: #FFFFFF; font-family: inherit; }
     .fines-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
     .fines-table th { text-align: left; font-size: 12px; color: #78766E; padding: 10px 8px; border-bottom: 1px solid #ECEAE4; }
     .fines-table td { padding: 12px 8px; border-bottom: 1px solid #F3F1EC; vertical-align: middle; }
@@ -182,10 +267,19 @@ interface MemberOption {
     .alert.success { background: #E8F5EC; color: #1E6F43; }
     .empty-state { padding: 18px 14px; text-align: center; color: #6E6C64; font-size: 13.5px; background: #FAF9F6; border: 1px dashed #E2DFD7; border-radius: 10px; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
+    .my-summary { font-size: 14px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(16, 20, 18, 0.5); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
+    .modal-card { background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #ECEAE4); border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.22); }
+    .modal-card.action-modal { max-width: 460px; width: 100%; }
+    .modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+    .modal-header h2 { margin: 2px 0 4px; font-size: 20px; }
+    .close-btn { border: 1px solid var(--border-color, #E2DFD7); background: var(--bg-surface, #FAF9F6); color: var(--text-primary, #161614); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-weight: 700; flex-shrink: 0; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
   `]
 })
 export class FinesComponent implements OnInit {
   readonly loading = signal(true);
+  readonly creatingFine = signal(false);
   readonly showAdd = signal(false);
   readonly fines = signal<FineItem[]>([]);
   readonly members = signal<MemberOption[]>([]);
@@ -236,46 +330,110 @@ export class FinesComponent implements OnInit {
     this.error.set(null);
     this.info.set(null);
     const url = this.newFine.type === 'lost' ? '/api/fines/lost' : '/api/fines/damaged';
+    this.creatingFine.set(true);
     this.http.post<FineItem>(url, {
       memberId: this.newFine.memberId,
       amount: this.newFine.amount,
       notes: this.newFine.notes
     }).subscribe({
       next: () => {
+        this.creatingFine.set(false);
         this.info.set('Fine recorded.');
         this.showAdd.set(false);
         this.newFine = { memberId: '', type: '', amount: 100, notes: '' };
         this.loadFines();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Could not record fine.')
+      error: (err) => {
+        this.creatingFine.set(false);
+        this.error.set(err?.error?.detail || 'Could not record fine.');
+      }
     });
   }
 
-  payFine(f: FineItem): void {
-    const raw = window.prompt(`Enter cash payment amount (max ₹${f.balanceRemaining.toFixed(2)}):`, f.balanceRemaining.toFixed(2));
-    if (!raw) return;
-    const amount = Number(raw);
-    if (!amount || amount <= 0) return;
+  readonly totalOwed = computed(() =>
+    this.fines()
+      .filter((f) => f.status === 'Unpaid' || f.status === 'PartiallyPaid')
+      .reduce((sum, f) => sum + f.balanceRemaining, 0)
+  );
+  readonly unpaidCount = computed(() =>
+    this.fines().filter((f) => f.status === 'Unpaid' || f.status === 'PartiallyPaid').length
+  );
 
-    this.http.post<FineItem>(`/api/fines/${f.id}/payments`, { amount }).subscribe({
+  myFineSentence(f: FineItem): string {
+    const date = new Date(f.createdOnUtc).toLocaleDateString();
+    if (f.status === 'Paid') return `You paid ₹${f.amount.toFixed(2)} for this fine (charged on ${date}).`;
+    if (f.status === 'Waived') return `The library waived this fine of ₹${f.amount.toFixed(2)}.`;
+    const paid = f.paidAmount > 0 ? ` You have already paid ₹${f.paidAmount.toFixed(2)}.` : '';
+    return `You owe ₹${f.balanceRemaining.toFixed(2)} of ₹${f.amount.toFixed(2)} (charged on ${date}).${paid}`;
+  }
+
+  readonly payingFine = signal<FineItem | null>(null);
+  readonly waivingFine = signal<FineItem | null>(null);
+  readonly submittingModal = signal(false);
+  readonly modalError = signal<string | null>(null);
+  paymentAmount = 0;
+  waiverReason = '';
+
+  payFine(f: FineItem): void {
+    this.modalError.set(null);
+    this.paymentAmount = Number(f.balanceRemaining.toFixed(2));
+    this.payingFine.set(f);
+  }
+
+  closePayModal(): void {
+    this.payingFine.set(null);
+    this.modalError.set(null);
+  }
+
+  submitPayment(): void {
+    const f = this.payingFine();
+    if (!f || !this.paymentAmount || this.paymentAmount <= 0) return;
+    this.submittingModal.set(true);
+    this.modalError.set(null);
+
+    this.http.post<FineItem>(`/api/fines/${f.id}/payments`, { amount: this.paymentAmount }).subscribe({
       next: () => {
-        this.info.set('Payment recorded.');
+        this.submittingModal.set(false);
+        this.payingFine.set(null);
+        this.info.set(this.themeService.t('Payment recorded.', 'भुगतान दर्ज किया गया।'));
         this.loadFines();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Payment failed.')
+      error: (err) => {
+        this.submittingModal.set(false);
+        this.modalError.set(err?.error?.detail || err?.error?.error || 'Payment failed.');
+      }
     });
   }
 
   waiveFine(f: FineItem): void {
-    const reason = window.prompt('Enter waiver reason:');
-    if (!reason || reason.trim().length < 3) return;
+    this.modalError.set(null);
+    this.waiverReason = '';
+    this.waivingFine.set(f);
+  }
 
-    this.http.post<FineItem>(`/api/fines/${f.id}/waive`, { reason: reason.trim() }).subscribe({
+  closeWaiveModal(): void {
+    this.waivingFine.set(null);
+    this.modalError.set(null);
+  }
+
+  submitWaive(): void {
+    const f = this.waivingFine();
+    const reason = this.waiverReason.trim();
+    if (!f || reason.length < 3) return;
+    this.submittingModal.set(true);
+    this.modalError.set(null);
+
+    this.http.post<FineItem>(`/api/fines/${f.id}/waive`, { reason }).subscribe({
       next: () => {
-        this.info.set('Fine waived.');
+        this.submittingModal.set(false);
+        this.waivingFine.set(null);
+        this.info.set(this.themeService.t('Fine waived.', 'जुर्माना माफ़ किया गया।'));
         this.loadFines();
       },
-      error: (err) => this.error.set(err?.error?.detail || 'Waiver failed.')
+      error: (err) => {
+        this.submittingModal.set(false);
+        this.modalError.set(err?.error?.detail || err?.error?.error || 'Waiver failed.');
+      }
     });
   }
 }

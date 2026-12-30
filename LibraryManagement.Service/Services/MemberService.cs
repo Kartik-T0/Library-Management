@@ -5,6 +5,7 @@ using LibraryManagement.Core.Security;
 using LibraryManagement.Repository.Data;
 using LibraryManagement.Service.Interfaces;
 using LibraryManagement.Service.Options;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -14,13 +15,96 @@ namespace LibraryManagement.Service.Services;
 public class MemberService(
     LibraryDbContext db,
     ITenantContext tenantContext,
+    UserManager<AppUser> userManager,
     IOptions<FinePolicyOptions> fineOptions) : IMemberService
 {
-    public async Task<ServiceResult<MemberResponse>> CreateAsync(CreateMemberRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<MemberResponse>> CreateAsync(
+        CreateMemberRequest request,
+        bool callerCanManageRoles = false,
+        CancellationToken ct = default)
     {
         if (tenantContext.CurrentTenantId is not Guid tenantId)
         {
             return ServiceResult<MemberResponse>.Fail("Tenant context is missing.", 400);
+        }
+
+        var targetRole = string.IsNullOrWhiteSpace(request.Role) ? RoleNames.Member : request.Role.Trim();
+        if (!RoleNames.All.Contains(targetRole, StringComparer.Ordinal))
+        {
+            return ServiceResult<MemberResponse>.Fail($"Invalid role '{targetRole}'. Allowed: {string.Join(", ", RoleNames.All)}", 400);
+        }
+
+        if (!string.Equals(targetRole, RoleNames.Member, StringComparison.Ordinal) && !callerCanManageRoles)
+        {
+            return ServiceResult<MemberResponse>.Fail("Only a Tenant Admin can add Librarians or Admins.", 403);
+        }
+
+        var trimmedEmail = request.Email.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Please enter a valid email address (e.g. name@domain.com).", 400);
+        }
+
+        var phone = (request.Phone ?? string.Empty).Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Phone number must contain only digits and be exactly 10 digits.", 400);
+        }
+
+        var normalizedEmail = trimmedEmail.ToUpperInvariant();
+        var capFirst = CapitalizeName(request.FirstName);
+        var capLast = CapitalizeName(request.LastName);
+
+        var duplicateMember = await db.Members.AnyAsync(m => m.Email.ToLower() == trimmedEmail.ToLower(), ct);
+        if (duplicateMember)
+        {
+            return ServiceResult<MemberResponse>.Fail("A member with this email already exists in this library.", 409);
+        }
+
+        var existingUser = await db.Users.FirstOrDefaultAsync(
+            u => u.NormalizedEmail == normalizedEmail, ct);
+
+        if (existingUser is null)
+        {
+            var newUser = new AppUser
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                UserName = trimmedEmail,
+                Email = trimmedEmail,
+                FirstName = capFirst,
+                LastName = capLast,
+                EmailConfirmed = true,
+                CreatedAtUtc = DateTime.UtcNow
+            };
+
+            var initialPassword = string.IsNullOrWhiteSpace(request.Password) ? "Password123" : request.Password;
+            var userCreated = await userManager.CreateAsync(newUser, initialPassword);
+            if (!userCreated.Succeeded)
+            {
+                var errors = string.Join("; ", userCreated.Errors.Select(e => e.Description));
+                return ServiceResult<MemberResponse>.Fail(errors, 400);
+            }
+
+            await userManager.AddToRoleAsync(newUser, targetRole);
+            // Staff-created account uses a temporary password: force the user to set their own on first login.
+            await userManager.AddClaimAsync(newUser, new System.Security.Claims.Claim(AuthService.MustChangePasswordClaim, "true"));
+            existingUser = newUser;
+        }
+        else
+        {
+            var currentRoles = await userManager.GetRolesAsync(existingUser);
+            if (!currentRoles.Contains(targetRole, StringComparer.Ordinal))
+            {
+                if (callerCanManageRoles && currentRoles.Count > 0)
+                {
+                    await userManager.RemoveFromRolesAsync(existingUser, currentRoles);
+                }
+                if (callerCanManageRoles || currentRoles.Count == 0)
+                {
+                    await userManager.AddToRoleAsync(existingUser, targetRole);
+                }
+            }
         }
 
         const int maxAttempts = 3;
@@ -29,24 +113,15 @@ public class MemberService(
             var nextNum = await GetNextSequenceNumberAsync(ct);
             var now = DateTime.UtcNow;
 
-            var phone = (request.Phone ?? string.Empty).Trim();
-            if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
-            {
-                return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
-            }
-
-            var existingUser = await db.Users.FirstOrDefaultAsync(
-                u => u.NormalizedEmail == request.Email.Trim().ToUpperInvariant(), ct);
-
             var member = new Member
             {
                 Id = Guid.NewGuid(),
                 TenantId = tenantId,
-                UserId = existingUser?.Id,
+                UserId = existingUser.Id,
                 MembershipId = $"MEM-{nextNum:D4}",
-                FirstName = CapitalizeName(request.FirstName),
-                LastName = CapitalizeName(request.LastName),
-                Email = request.Email.Trim(),
+                FirstName = capFirst,
+                LastName = capLast,
+                Email = trimmedEmail,
                 Phone = phone,
                 Status = MemberStatus.Active,
                 JoinedOnUtc = now,
@@ -59,7 +134,7 @@ public class MemberService(
             try
             {
                 await db.SaveChangesAsync(ct);
-                return ServiceResult<MemberResponse>.Ok(ToResponse(member), 201);
+                return ServiceResult<MemberResponse>.Ok(ToResponse(member, targetRole), 201);
             }
             catch (DbUpdateException ex) when (IsUniqueViolation(ex) && attempt < maxAttempts)
             {
@@ -70,7 +145,11 @@ public class MemberService(
         return ServiceResult<MemberResponse>.Fail("Could not generate a unique MembershipId. Please retry.", 409);
     }
 
-    public async Task<ServiceResult<MemberResponse>> UpdateAsync(Guid id, UpdateMemberRequest request, CancellationToken ct = default)
+    public async Task<ServiceResult<MemberResponse>> UpdateAsync(
+        Guid id,
+        UpdateMemberRequest request,
+        CancellationToken ct = default,
+        bool callerCanManageRoles = true)
     {
         var member = await db.Members.FirstOrDefaultAsync(m => m.Id == id, ct);
         if (member is null)
@@ -78,15 +157,121 @@ public class MemberService(
             return ServiceResult<MemberResponse>.Fail("Member not found.", 404);
         }
 
-        var phone = (request.Phone ?? string.Empty).Trim();
-        if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        var capFirst = CapitalizeName(request.FirstName);
+        var capLast = CapitalizeName(request.LastName);
+        if (string.IsNullOrEmpty(capFirst) || string.IsNullOrEmpty(capLast))
         {
-            return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
+            return ServiceResult<MemberResponse>.Fail("First name and last name are required.", 400);
         }
 
-        member.FirstName = CapitalizeName(request.FirstName);
-        member.LastName = CapitalizeName(request.LastName);
-        member.Email = request.Email.Trim();
+        var trimmedEmail = request.Email.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Please enter a valid email address (e.g. name@domain.com).", 400);
+        }
+
+        var phone = (request.Phone ?? string.Empty).Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Phone number must be 10 digits.", 400);
+        }
+
+        var duplicateMember = await db.Members.AnyAsync(
+            m => m.Id != id && m.Email.ToLower() == trimmedEmail.ToLower(), ct);
+        if (duplicateMember)
+        {
+            return ServiceResult<MemberResponse>.Fail("Another member with this email already exists in this library.", 409);
+        }
+
+        AppUser? linkedUser = null;
+        IList<string> currentRoles = Array.Empty<string>();
+        if (member.UserId is Guid linkedUserId)
+        {
+            linkedUser = await db.Users.FirstOrDefaultAsync(u => u.Id == linkedUserId, ct);
+            if (linkedUser is not null)
+            {
+                currentRoles = await userManager.GetRolesAsync(linkedUser);
+            }
+        }
+
+        var currentRole = currentRoles.Contains(RoleNames.TenantAdmin, StringComparer.Ordinal)
+            ? RoleNames.TenantAdmin
+            : currentRoles.Contains(RoleNames.Librarian, StringComparer.Ordinal)
+                ? RoleNames.Librarian
+                : RoleNames.Member;
+
+        if (!callerCanManageRoles && (currentRole == RoleNames.TenantAdmin || currentRole == RoleNames.Librarian))
+        {
+            return ServiceResult<MemberResponse>.Fail("Only a Tenant Admin can edit a Librarian or Admin account.", 403);
+        }
+
+        var effectiveRole = currentRole;
+        if (!string.IsNullOrWhiteSpace(request.Role))
+        {
+            var requestedRole = request.Role.Trim();
+            if (!RoleNames.All.Contains(requestedRole, StringComparer.Ordinal))
+            {
+                return ServiceResult<MemberResponse>.Fail($"Invalid role '{requestedRole}'. Allowed: {string.Join(", ", RoleNames.All)}", 400);
+            }
+
+            if (!callerCanManageRoles && !string.Equals(requestedRole, currentRole, StringComparison.Ordinal))
+            {
+                return ServiceResult<MemberResponse>.Fail("Only a Tenant Admin can change roles.", 403);
+            }
+
+            if (linkedUser is not null && callerCanManageRoles && !currentRoles.Contains(requestedRole, StringComparer.Ordinal))
+            {
+                if (currentRoles.Count > 0)
+                {
+                    await userManager.RemoveFromRolesAsync(linkedUser, currentRoles);
+                }
+                await userManager.AddToRoleAsync(linkedUser, requestedRole);
+            }
+            effectiveRole = requestedRole;
+        }
+
+        if (linkedUser is not null)
+        {
+            linkedUser.FirstName = capFirst;
+            linkedUser.LastName = capLast;
+            if (!string.Equals(linkedUser.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedEmail = trimmedEmail.ToUpperInvariant();
+                var emailTaken = await db.Users.AnyAsync(
+                    u => u.Id != linkedUser.Id && u.NormalizedEmail == normalizedEmail, ct);
+                if (emailTaken)
+                {
+                    return ServiceResult<MemberResponse>.Fail("Another user account already uses this email in this library.", 409);
+                }
+                linkedUser.Email = trimmedEmail;
+                linkedUser.NormalizedEmail = normalizedEmail;
+                linkedUser.UserName = trimmedEmail;
+                linkedUser.NormalizedUserName = normalizedEmail;
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.Password))
+            {
+                if (!callerCanManageRoles)
+                {
+                    return ServiceResult<MemberResponse>.Fail("Only a Tenant Admin can change user passwords.", 403);
+                }
+                var resetToken = await userManager.GeneratePasswordResetTokenAsync(linkedUser);
+                var pwResult = await userManager.ResetPasswordAsync(linkedUser, resetToken, request.Password.Trim());
+                if (!pwResult.Succeeded)
+                {
+                    var pwErrors = string.Join("; ", pwResult.Errors.Select(e => e.Description));
+                    return ServiceResult<MemberResponse>.Fail(string.IsNullOrWhiteSpace(pwErrors) ? "Could not update password." : pwErrors, 400);
+                }
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.Password) && !callerCanManageRoles)
+        {
+            return ServiceResult<MemberResponse>.Fail("Only a Tenant Admin can change user passwords.", 403);
+        }
+
+        member.FirstName = capFirst;
+        member.LastName = capLast;
+        member.Email = trimmedEmail;
         member.Phone = phone;
         if (request.ExpiresOnUtc.HasValue)
         {
@@ -95,7 +280,7 @@ public class MemberService(
         member.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
-        return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+        return ServiceResult<MemberResponse>.Ok(ToResponse(member, effectiveRole));
     }
 
     public async Task<ServiceResult<MemberResponse>> SetStatusAsync(Guid id, MemberStatus status, CancellationToken ct = default)
@@ -132,6 +317,8 @@ public class MemberService(
         string? search,
         int page = 1,
         int pageSize = 20,
+        string? roleFilter = null,
+        bool callerCanManageRoles = false,
         CancellationToken ct = default)
     {
         page = Math.Max(1, page);
@@ -148,13 +335,75 @@ public class MemberService(
                 m.MembershipId.ToLower().Contains(term));
         }
 
+        // Librarians only see Member accounts; TenantAdmins can view All or filter by role.
+        var effectiveFilter = callerCanManageRoles ? roleFilter?.Trim() : RoleNames.Member;
+        if (!string.IsNullOrWhiteSpace(effectiveFilter) &&
+            !string.Equals(effectiveFilter, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals(effectiveFilter, RoleNames.TenantAdmin, StringComparison.OrdinalIgnoreCase))
+            {
+                var adminUserIds = from ur in db.UserRoles.AsNoTracking()
+                                   join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                   where r.Name == RoleNames.TenantAdmin
+                                   select ur.UserId;
+                query = query.Where(m => m.UserId.HasValue && adminUserIds.Contains(m.UserId.Value));
+            }
+            else if (string.Equals(effectiveFilter, RoleNames.Librarian, StringComparison.OrdinalIgnoreCase))
+            {
+                var librarianUserIds = from ur in db.UserRoles.AsNoTracking()
+                                       join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                       where r.Name == RoleNames.Librarian
+                                       select ur.UserId;
+                query = query.Where(m => m.UserId.HasValue && librarianUserIds.Contains(m.UserId.Value));
+            }
+            else if (string.Equals(effectiveFilter, RoleNames.Member, StringComparison.OrdinalIgnoreCase))
+            {
+                var staffUserIds = from ur in db.UserRoles.AsNoTracking()
+                                   join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                                   where r.Name == RoleNames.TenantAdmin || r.Name == RoleNames.Librarian
+                                   select ur.UserId;
+                query = query.Where(m => !m.UserId.HasValue || !staffUserIds.Contains(m.UserId.Value));
+            }
+        }
+
         var totalCount = await query.CountAsync(ct);
-        var items = await query
+        var rawMembers = await query
             .OrderByDescending(m => m.CreatedAtUtc)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(m => ToResponse(m))
             .ToListAsync(ct);
+
+        var userIds = rawMembers
+            .Where(m => m.UserId.HasValue)
+            .Select(m => m.UserId!.Value)
+            .Distinct()
+            .ToList();
+
+        var roleByUserId = new Dictionary<Guid, string>();
+        if (userIds.Count > 0)
+        {
+            var roleRows = await (
+                from ur in db.UserRoles.AsNoTracking()
+                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where userIds.Contains(ur.UserId) && r.Name != null
+                select new { ur.UserId, RoleName = r.Name! }
+            ).ToListAsync(ct);
+
+            foreach (var grp in roleRows.GroupBy(x => x.UserId))
+            {
+                roleByUserId[grp.Key] = grp.Any(x => x.RoleName == RoleNames.TenantAdmin)
+                    ? RoleNames.TenantAdmin
+                    : grp.Any(x => x.RoleName == RoleNames.Librarian)
+                        ? RoleNames.Librarian
+                        : RoleNames.Member;
+            }
+        }
+
+        var items = rawMembers
+            .Select(m => ToResponse(
+                m,
+                m.UserId.HasValue && roleByUserId.TryGetValue(m.UserId.Value, out var r) ? r : RoleNames.Member))
+            .ToList();
 
         return ServiceResult<PagedResult<MemberResponse>>.Ok(new PagedResult<MemberResponse>(items, totalCount, page, pageSize));
     }
@@ -178,20 +427,73 @@ public class MemberService(
             return ServiceResult<MemberResponse>.Fail("Member profile not found.", 404);
         }
 
-        var phone = (request.Phone ?? string.Empty).Trim();
-        if (!string.IsNullOrEmpty(phone) && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        var capFirst = CapitalizeName(request.FirstName);
+        var capLast = CapitalizeName(request.LastName);
+        if (string.IsNullOrEmpty(capFirst) || string.IsNullOrEmpty(capLast))
         {
-            return ServiceResult<MemberResponse>.Fail("Phone number must be exactly 10 digits.", 400);
+            return ServiceResult<MemberResponse>.Fail("First name and last name are required.", 400);
         }
 
-        member.FirstName = CapitalizeName(request.FirstName);
-        member.LastName = CapitalizeName(request.LastName);
-        member.Email = request.Email.Trim();
+        var trimmedEmail = request.Email.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(trimmedEmail, @"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Please enter a valid email address (e.g. name@domain.com).", 400);
+        }
+
+        var phone = (request.Phone ?? string.Empty).Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\d{10}$"))
+        {
+            return ServiceResult<MemberResponse>.Fail("Phone number must be 10 digits.", 400);
+        }
+
+        var duplicateMember = await db.Members.AnyAsync(
+            m => m.Id != member.Id && m.Email.ToLower() == trimmedEmail.ToLower(), ct);
+        if (duplicateMember)
+        {
+            return ServiceResult<MemberResponse>.Fail("Another member with this email already exists in this library.", 409);
+        }
+
+        var linkedUser = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (linkedUser is not null)
+        {
+            linkedUser.FirstName = capFirst;
+            linkedUser.LastName = capLast;
+            if (!string.Equals(linkedUser.Email, trimmedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedEmail = trimmedEmail.ToUpperInvariant();
+                var emailTaken = await db.Users.AnyAsync(
+                    u => u.Id != linkedUser.Id && u.NormalizedEmail == normalizedEmail, ct);
+                if (emailTaken)
+                {
+                    return ServiceResult<MemberResponse>.Fail("Another user account already uses this email in this library.", 409);
+                }
+
+                linkedUser.Email = trimmedEmail;
+                linkedUser.NormalizedEmail = normalizedEmail;
+                linkedUser.UserName = trimmedEmail;
+                linkedUser.NormalizedUserName = normalizedEmail;
+            }
+        }
+
+        member.FirstName = capFirst;
+        member.LastName = capLast;
+        member.Email = trimmedEmail;
         member.Phone = phone;
         member.UpdatedAtUtc = DateTime.UtcNow;
 
         await db.SaveChangesAsync(ct);
         return ServiceResult<MemberResponse>.Ok(ToResponse(member));
+    }
+
+    public async Task<ServiceResult<bool>> DeleteOwnProfileAsync(Guid userId, CancellationToken ct = default)
+    {
+        var own = await GetOwnProfileAsync(userId, ct);
+        if (!own.Succeeded)
+        {
+            return ServiceResult<bool>.Fail(own.Error ?? "Member profile not found.", own.StatusCode);
+        }
+
+        return await DeleteCompletelyAsync(own.Data!.Id, ct);
     }
 
     public async Task<ServiceResult<MemberResponse>> LinkUserAsync(Guid memberId, Guid userId, CancellationToken ct = default)
@@ -221,12 +523,28 @@ public class MemberService(
         return ServiceResult<MemberResponse>.Ok(ToResponse(member));
     }
 
-    public async Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default)
+    public async Task<ServiceResult<bool>> DeleteCompletelyAsync(Guid memberId, CancellationToken ct = default, bool callerCanManageRoles = true)
     {
         var member = await db.Members.FirstOrDefaultAsync(m => m.Id == memberId, ct);
         if (member is null)
         {
             return ServiceResult<bool>.Fail("Member not found.", 404);
+        }
+
+        if (!callerCanManageRoles && member.UserId is Guid targetUid)
+        {
+            var targetIsStaff = await (
+                from ur in db.UserRoles.AsNoTracking()
+                join r in db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where ur.UserId == targetUid
+                      && (r.Name == RoleNames.TenantAdmin || r.Name == RoleNames.Librarian)
+                select ur.RoleId
+            ).AnyAsync(ct);
+
+            if (targetIsStaff)
+            {
+                return ServiceResult<bool>.Fail("Only a Tenant Admin can delete a Librarian or Admin account.", 403);
+            }
         }
 
         var hasOpenBorrows = await db.Loans.AnyAsync(l => l.MemberId == memberId && l.Status == LoanStatus.Open, ct);
@@ -362,7 +680,7 @@ public class MemberService(
     private static bool IsUniqueViolation(DbUpdateException ex) =>
         ex.InnerException is PostgresException pg && pg.SqlState == PostgresErrorCodes.UniqueViolation;
 
-    private static MemberResponse ToResponse(Member m) => new(
+    private static MemberResponse ToResponse(Member m, string role = RoleNames.Member) => new(
         m.Id,
         m.UserId,
         m.MembershipId,
@@ -374,5 +692,6 @@ public class MemberService(
         m.JoinedOnUtc,
         m.ExpiresOnUtc,
         m.CreatedAtUtc,
-        m.UpdatedAtUtc);
+        m.UpdatedAtUtc,
+        role);
 }

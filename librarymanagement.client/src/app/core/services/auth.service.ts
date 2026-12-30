@@ -6,6 +6,7 @@ export interface AuthTokensResponse {
   accessToken: string;
   refreshToken: string;
   accessTokenExpiresAtUtc: string;
+  mustChangePassword?: boolean;
 }
 
 export interface AuthUserMe {
@@ -131,6 +132,10 @@ export class AuthService {
 
   resetPassword(payload: { email: string; token: string; newPassword: string }): Observable<{ message: string }> {
     return this.http.post<{ message: string }>('/api/auth/reset-password', payload);
+  }
+
+  changePassword(payload: { currentPassword: string; newPassword: string }): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>('/api/auth/change-password', payload);
   }
 
   loadMe(): Observable<AuthUserMe> {

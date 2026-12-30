@@ -68,26 +68,6 @@ public class MemberPortalController(IMemberPortalService portalService) : Contro
         return result.Succeeded ? NoContent() : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
-    [Authorize(Policy = Permissions.MembersView)]
-    [HttpPost("me/profile/otp")]
-    public async Task<IActionResult> RequestOtp([FromBody] RequestProfileOtpRequest request, CancellationToken ct)
-    {
-        var userId = GetUserId();
-        if (!userId.HasValue) return Unauthorized();
-        var result = await portalService.RequestProfileOtpAsync(userId.Value, request, ct);
-        return result.Succeeded ? Ok(new { message = result.Data }) : Problem(detail: result.Error, statusCode: result.StatusCode);
-    }
-
-    [Authorize(Policy = Permissions.MembersView)]
-    [HttpPost("me/profile/verify")]
-    public async Task<IActionResult> VerifyOtp([FromBody] VerifyProfileOtpRequest request, CancellationToken ct)
-    {
-        var userId = GetUserId();
-        if (!userId.HasValue) return Unauthorized();
-        var result = await portalService.VerifyProfileUpdateAsync(userId.Value, request, ct);
-        return result.Succeeded ? Ok(result.Data) : Problem(detail: result.Error, statusCode: result.StatusCode);
-    }
-
     [Authorize(Policy = Permissions.LoansView)]
     [HttpPost("me/borrows/{id:guid}/renew-request")]
     public async Task<IActionResult> RequestRenewal(Guid id, CancellationToken ct)
@@ -96,24 +76,6 @@ public class MemberPortalController(IMemberPortalService portalService) : Contro
         if (!userId.HasValue) return Unauthorized();
         var result = await portalService.RequestRenewalAsync(userId.Value, id, ct);
         return result.Succeeded ? StatusCode(result.StatusCode, result.Data) : Problem(detail: result.Error, statusCode: result.StatusCode);
-    }
-
-    [Authorize(Policy = Permissions.LoansIssue)]
-    [HttpGet("renewals/pending")]
-    public async Task<IActionResult> GetPendingRenewals(CancellationToken ct)
-    {
-        var result = await portalService.GetPendingRenewalsAsync(ct);
-        return result.Succeeded ? Ok(result.Data) : Problem(detail: result.Error, statusCode: result.StatusCode);
-    }
-
-    [Authorize(Policy = Permissions.LoansIssue)]
-    [HttpPost("renewals/{id:guid}/review")]
-    public async Task<IActionResult> ReviewRenewal(Guid id, [FromQuery] bool approve, CancellationToken ct)
-    {
-        var userId = GetUserId();
-        if (!userId.HasValue) return Unauthorized();
-        var result = await portalService.ReviewRenewalAsync(id, approve, userId.Value, ct);
-        return result.Succeeded ? Ok(result.Data) : Problem(detail: result.Error, statusCode: result.StatusCode);
     }
 
     private Guid? GetUserId()

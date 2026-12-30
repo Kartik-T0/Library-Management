@@ -1,6 +1,8 @@
-﻿using System.Text.Json;
+﻿using System.Globalization;
+using System.Text.Json;
 using LibraryManagement.Core.Entities;
 using LibraryManagement.Core.Enums;
+using LibraryManagement.Core.Helpers;
 using LibraryManagement.Core.Interfaces;
 using LibraryManagement.Repository.Auditing;
 using LibraryManagement.Repository.Data;
@@ -14,6 +16,31 @@ public class AuditQueryService(
     ITenantContext tenantContext,
     ICurrentUserContext currentUserContext) : IAuditQueryService
 {
+    public ServiceResult<AuditQueryFilter> BuildFilter(
+        string? entityType,
+        string? entityId,
+        Guid? userId,
+        string? action,
+        DateOnly? from,
+        DateOnly? to,
+        int page = 1,
+        int pageSize = 25)
+    {
+        AuditAction? parsedAction = null;
+        if (!string.IsNullOrWhiteSpace(action))
+        {
+            if (!Enum.TryParse<AuditAction>(action.Trim(), ignoreCase: true, out var act))
+            {
+                return ServiceResult<AuditQueryFilter>.Fail(
+                    "Invalid action. Allowed values: Created, Updated, Deleted, Exported.",
+                    400);
+            }
+            parsedAction = act;
+        }
+
+        return ServiceResult<AuditQueryFilter>.Ok(
+            new AuditQueryFilter(entityType, entityId, userId, parsedAction, from, to, page, pageSize));
+    }
     public async Task<ServiceResult<AuditFilterOptionsDto>> GetFilterOptionsAsync(
         CancellationToken ct = default)
     {
@@ -253,6 +280,35 @@ public class AuditQueryService(
         await db.SaveChangesAsync(ct);
 
         return ServiceResult<IReadOnlyList<AuditEntryDto>>.Ok(items);
+    }
+
+    public async Task<ServiceResult<byte[]>> ExportCsvBytesAsync(
+        AuditQueryFilter filter,
+        CancellationToken ct = default)
+    {
+        var exportResult = await ExportCsvAsync(filter, ct);
+        if (!exportResult.Succeeded)
+        {
+            return ServiceResult<byte[]>.Fail(exportResult.Error ?? "Could not export audit CSV.", exportResult.StatusCode);
+        }
+
+        var bytes = CsvFormatter.FormatUtf8Bytes(
+            ["Id", "ChangedOnUtc", "UserId", "UserName", "Action", "EntityType", "EntityId", "ChangesJson", "PreviousHash", "EntryHash"],
+            exportResult.Data!.Select(a => new[]
+            {
+                a.Id.ToString(),
+                a.ChangedOnUtc.ToString("O", CultureInfo.InvariantCulture),
+                a.UserId?.ToString() ?? string.Empty,
+                a.UserName,
+                a.Action.ToString(),
+                a.EntityType,
+                a.EntityId,
+                a.ChangesJson ?? string.Empty,
+                a.PreviousHash,
+                a.EntryHash
+            }));
+
+        return ServiceResult<byte[]>.Ok(bytes);
     }
 
     private IQueryable<AuditEntry> BuildFilteredQuery(AuditQueryFilter filter)

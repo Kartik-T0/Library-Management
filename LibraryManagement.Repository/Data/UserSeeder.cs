@@ -140,5 +140,37 @@ public static class UserSeeder
         }
 
         if (changed) await db.SaveChangesAsync();
+
+        // Ensure every AppUser (including seeded Librarians and TenantAdmins) has a Member directory row.
+        var usersWithoutMember = await db.Users
+            .IgnoreQueryFilters()
+            .Where(u => !db.Members.IgnoreQueryFilters().Any(m => m.UserId == u.Id))
+            .ToListAsync();
+
+        if (usersWithoutMember.Count > 0)
+        {
+            var seq = await db.Members.IgnoreQueryFilters().CountAsync() + 1;
+            var now = DateTime.UtcNow;
+            foreach (var u in usersWithoutMember)
+            {
+                db.Members.Add(new Member
+                {
+                    Id = Guid.NewGuid(),
+                    TenantId = u.TenantId,
+                    UserId = u.Id,
+                    MembershipId = $"MEM-{seq++:D4}",
+                    FirstName = string.IsNullOrWhiteSpace(u.FirstName) ? "Staff" : u.FirstName,
+                    LastName = string.IsNullOrWhiteSpace(u.LastName) ? "User" : u.LastName,
+                    Email = u.Email ?? string.Empty,
+                    Phone = string.Empty,
+                    Status = Core.Enums.MemberStatus.Active,
+                    JoinedOnUtc = now,
+                    ExpiresOnUtc = now.AddYears(5),
+                    CreatedAtUtc = now,
+                    UpdatedAtUtc = now
+                });
+            }
+            await db.SaveChangesAsync();
+        }
     }
 }

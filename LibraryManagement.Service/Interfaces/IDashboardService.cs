@@ -11,5 +11,5 @@ public record DashboardCountsResponse(
 
 public interface IDashboardService
 {
-    Task<ServiceResult<DashboardCountsResponse>> GetCountsAsync(CancellationToken ct = default);
+    Task<ServiceResult<DashboardCountsResponse>> GetCountsAsync(bool includeStaffMetrics = true, CancellationToken ct = default);
 }

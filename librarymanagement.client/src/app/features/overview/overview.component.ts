@@ -299,6 +299,18 @@ export class OverviewComponent implements OnInit {
         },
         error: () => this.loading.set(false)
       });
+      this.http.get<{
+        totalBooks: number;
+        totalCopies: number;
+        copiesOnLoan: number;
+        overdueBorrows: number;
+        totalMembers: number;
+        unpaidFinesCount: number;
+        unpaidFinesTotalAmount: number;
+      }>('/api/dashboard/counts').subscribe({
+        next: (c) => this.dashboardCounts.set(c),
+        error: () => {}
+      });
     } else if (this.authService.hasPermission('reports.view')) {
       this.http.get<{
         totalBooks: number;

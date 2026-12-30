@@ -6,13 +6,14 @@ import { AuthService } from '../../core/services/auth.service';
 import { TenantService } from '../../core/services/tenant.service';
 import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
 
-type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+type AuthMode = 'login' | 'register' | 'forgot' | 'reset' | 'force-change-password';
 
 @Component({
   selector: 'app-auth-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent],
+  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent, LoadingButtonDirective],
   template: `
     <div class="auth-wrap">
       <video
@@ -47,11 +48,13 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
         <h1 *ngIf="mode() === 'register'">Create account</h1>
         <h1 *ngIf="mode() === 'forgot'">Forgot password</h1>
         <h1 *ngIf="mode() === 'reset'">Reset password</h1>
+        <h1 *ngIf="mode() === 'force-change-password'">Set your new password</h1>
 
         <p class="sub" *ngIf="mode() === 'login'">Sign in to your library workspace.</p>
         <p class="sub" *ngIf="mode() === 'register'">Register under {{ selectedTenantName() || 'your library' }}.</p>
         <p class="sub" *ngIf="mode() === 'forgot'">Enter your email to log a reset token to the API console.</p>
         <p class="sub" *ngIf="mode() === 'reset'">Paste the reset token from the console and choose a new password.</p>
+        <p class="sub" *ngIf="mode() === 'force-change-password'">You signed in with a temporary password. Please set a new password to continue.</p>
 
         <div class="alert error" *ngIf="error()">{{ error() }}</div>
         <div class="alert success" *ngIf="info()">{{ info() }}</div>
@@ -82,7 +85,7 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
             </label>
           </div>
 
-          <label>
+          <label *ngIf="mode() !== 'force-change-password'">
             <span>Email</span>
             <input type="email" [(ngModel)]="email" name="email" required placeholder="alice@central.org" />
           </label>
@@ -97,7 +100,21 @@ type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
             <input type="password" [(ngModel)]="password" name="password" required placeholder="Min 8 chars, digit & uppercase" />
           </label>
 
-          <button type="submit" appMagnetic [magneticStrength]="0.16" class="submit-btn" [disabled]="busy()">
+          <ng-container *ngIf="mode() === 'force-change-password'">
+            <label>
+              <span>New password</span>
+              <input type="password" [(ngModel)]="newPassword" name="newPassword" required placeholder="Min 8 chars, digit & uppercase" />
+            </label>
+            <label>
+              <span>Confirm new password</span>
+              <input type="password" [(ngModel)]="confirmPassword" name="confirmPassword" required placeholder="Re-enter your new password" />
+              <span class="field-hint error" *ngIf="confirmPassword.length > 0 && newPassword !== confirmPassword">
+                Passwords do not match
+              </span>
+            </label>
+          </ng-container>
+
+          <button type="submit" appMagnetic [magneticStrength]="0.16" class="submit-btn" [appLoading]="busy()" [disabled]="busy() || (mode() === 'force-change-password' && (!newPassword || newPassword !== confirmPassword))">
             {{ busy() ? 'Working...' : submitLabel() }}
           </button>
         </form>
@@ -304,6 +321,8 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
   );
   email = '';
   password = '';
+  newPassword = '';
+  confirmPassword = '';
   firstName = '';
   lastName = '';
   resetToken = '';
@@ -353,6 +372,7 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
       case 'register': return 'Create account';
       case 'forgot': return 'Send reset link';
       case 'reset': return 'Reset password';
+      case 'force-change-password': return 'Set password & continue';
     }
   }
 
@@ -364,13 +384,19 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
     const m = this.mode();
     if (m === 'login') {
       this.authService.login({ email: this.email, password: this.password }).subscribe({
-        next: () => {
+        next: (res) => {
           this.busy.set(false);
           const slug = this.authService.jwtTenantSubdomain();
           if (slug) {
             this.tenantService.setTenantSlug(slug);
           } else {
             this.tenantService.loadCurrentTenant();
+          }
+          if (res?.mustChangePassword) {
+            this.newPassword = '';
+            this.confirmPassword = '';
+            this.mode.set('force-change-password');
+            return;
           }
           this.router.navigate(['/overview']);
         },
@@ -412,6 +438,25 @@ export class AuthPageComponent implements OnInit, AfterViewInit {
         error: () => {
           this.busy.set(false);
           this.error.set('Could not process request.');
+        }
+      });
+    } else if (m === 'force-change-password') {
+      if (!this.newPassword || this.newPassword !== this.confirmPassword) {
+        this.busy.set(false);
+        this.error.set('Passwords do not match.');
+        return;
+      }
+      this.authService.changePassword({
+        currentPassword: this.password,
+        newPassword: this.newPassword
+      }).subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.router.navigate(['/overview']);
+        },
+        error: (err) => {
+          this.busy.set(false);
+          this.error.set(err?.error?.error || 'Could not update password.');
         }
       });
     } else {

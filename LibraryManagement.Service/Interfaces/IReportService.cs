@@ -57,4 +57,9 @@ public interface IReportService
         DateOnly? from,
         DateOnly? to,
         CancellationToken ct = default);
+
+    byte[] FormatMonthlyCountCsv(IReadOnlyList<MonthlyCountRow> rows);
+    byte[] FormatMostBorrowedCsv(IReadOnlyList<MostBorrowedTitleRow> rows);
+    byte[] FormatOverdueByMemberCsv(IReadOnlyList<OverdueByMemberRow> rows);
+    byte[] FormatFinesCollectedCsv(IReadOnlyList<FinesCollectedMonthRow> rows);
 }

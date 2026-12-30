@@ -16,7 +16,7 @@ public class FineService(
 {
     private readonly FinePolicyOptions _options = fineOptions.Value;
 
-    public async Task<Fine?> CalculateOverdueFineAsync(Loan loan, int gracePeriodDays, CancellationToken ct = default)
+    public async Task<Fine?> CalculateOverdueFineAsync(Loan loan, int gracePeriodDays, decimal? dailyOverdueRate = null, CancellationToken ct = default)
     {
         if (tenantContext.CurrentTenantId is not Guid tenantId) return null;
 
@@ -25,7 +25,10 @@ public class FineService(
         var overdueDays = (returnedDate - cutoffDate).Days;
         if (overdueDays <= 0) return null;
 
-        var rawAmount = overdueDays * _options.DailyOverdueRate;
+        var effectiveRate = dailyOverdueRate
+            ?? await db.CirculationPolicies.AsNoTracking().Select(p => (decimal?)p.DailyOverdueRate).FirstOrDefaultAsync(ct)
+            ?? _options.DailyOverdueRate;
+        var rawAmount = overdueDays * effectiveRate;
         var cappedAmount = Math.Min(rawAmount, _options.MaxFinePerItem);
         if (cappedAmount <= 0) return null;
 
@@ -178,6 +181,69 @@ public class FineService(
             .ToListAsync(ct);
 
         return ServiceResult<PagedResult<FineResponse>>.Ok(new PagedResult<FineResponse>(items, totalCount, page, pageSize));
+    }
+
+    public async Task<ServiceResult<PagedResult<FineResponse>>> SearchForCallerAsync(
+        Guid? memberId,
+        FineStatus? status,
+        Guid? callerUserId,
+        bool isStaff,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        if (!isStaff)
+        {
+            if (!callerUserId.HasValue)
+            {
+                return ServiceResult<PagedResult<FineResponse>>.Fail("Unauthorized.", 401);
+            }
+
+            var ownMemberId = await db.Members
+                .AsNoTracking()
+                .Where(m => m.UserId == callerUserId.Value)
+                .Select(m => (Guid?)m.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (!ownMemberId.HasValue)
+            {
+                return ServiceResult<PagedResult<FineResponse>>.Ok(new PagedResult<FineResponse>([], 0, page, pageSize));
+            }
+
+            memberId = ownMemberId.Value;
+        }
+
+        return await SearchAsync(memberId, status, page, pageSize, ct);
+    }
+
+    public async Task<ServiceResult<PagedResult<FineResponse>>> GetFinesForMemberCallerAsync(
+        Guid memberId,
+        Guid? callerUserId,
+        bool isStaff,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        if (!isStaff)
+        {
+            if (!callerUserId.HasValue)
+            {
+                return ServiceResult<PagedResult<FineResponse>>.Fail("Unauthorized.", 401);
+            }
+
+            var ownMemberId = await db.Members
+                .AsNoTracking()
+                .Where(m => m.UserId == callerUserId.Value)
+                .Select(m => (Guid?)m.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (!ownMemberId.HasValue || ownMemberId.Value != memberId)
+            {
+                return ServiceResult<PagedResult<FineResponse>>.Fail("Forbidden.", 403);
+            }
+        }
+
+        return await GetFinesForMemberAsync(memberId, page, pageSize, ct);
     }
 
     public async Task<decimal> GetUnpaidBalanceAsync(Guid memberId, CancellationToken ct = default)

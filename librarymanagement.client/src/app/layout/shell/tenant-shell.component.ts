@@ -63,7 +63,7 @@ import { NotFoundComponent } from '../../features/not-found/not-found.component'
     .sidebar-backdrop {
       display: none;
     }
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
       .main-area {
         margin-left: 0 !important;
       }
@@ -120,8 +120,7 @@ export class TenantShellComponent implements OnInit {
       fines: 'Fines',
       reports: 'Reports',
       audit: 'Audit log',
-      settings: 'Borrowing policy',
-      help: 'Help center'
+      settings: 'Borrowing policy'
     };
     this.pageTitle = map[seg] ?? 'Dashboard';
   }

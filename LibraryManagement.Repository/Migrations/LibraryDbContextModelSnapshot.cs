@@ -315,6 +315,12 @@ namespace LibraryManagement.Repository.Migrations
                     b.Property<bool>("BlockRenewalWhenHeld")
                         .HasColumnType("boolean");
 
+                    b.Property<decimal>("DailyOverdueRate")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasDefaultValue(5.00m);
+
                     b.Property<decimal?>("FineBlockThreshold")
                         .HasPrecision(10, 2)
                         .HasColumnType("numeric(10,2)");
