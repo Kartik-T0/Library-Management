@@ -533,8 +533,7 @@ interface PagedMembers {
           </div>
           <ul class="delete-points" *ngIf="dt.isSelf || dt.member.isDeleted; else softDeleteDetails">
             <li>Permanently erases the profile, borrow history, holds, fines, and login account.</li>
-            <li>Unreturned books and unpaid fines must be resolved before permanent deletion.</li>
-            <li>Reserved copies are released when the profile is permanently deleted.</li>
+            <li>Checked-out and reserved copies are released when the profile is deleted.</li>
             <li>This action cannot be undone.</li>
           </ul>
           <ng-template #softDeleteDetails>

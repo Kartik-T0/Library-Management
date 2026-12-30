@@ -549,19 +549,6 @@ public class MemberService(
             }
         }
 
-        var hasOpenBorrows = await db.Loans.AnyAsync(l => l.MemberId == memberId && l.Status == LoanStatus.Open, ct);
-        if (hasOpenBorrows)
-        {
-            return ServiceResult<bool>.Fail("Cannot delete profile while there are unreturned borrowed books. Please return all books first.", 409);
-        }
-
-        var hasUnpaidFines = await db.Fines.AnyAsync(
-            f => f.MemberId == memberId && (f.Status == FineStatus.Unpaid || f.Status == FineStatus.PartiallyPaid), ct);
-        if (hasUnpaidFines)
-        {
-            return ServiceResult<bool>.Fail("Cannot delete profile while there are unpaid fines. Please pay or waive all fines first.", 409);
-        }
-
         // Release any copies currently out on loan or reserved on hold for this member
         var openLoanCopyIds = await db.Loans
             .Where(l => l.MemberId == memberId && l.Status == LoanStatus.Open)
@@ -569,7 +556,9 @@ public class MemberService(
             .ToListAsync(ct);
 
         var readyHoldCopyIds = await db.Holds
-            .Where(h => h.MemberId == memberId && h.AssignedBookCopyId != null)
+            .Where(h => h.MemberId == memberId &&
+                        h.Status == HoldStatus.ReadyForPickup &&
+                        h.AssignedBookCopyId != null)
             .Select(h => h.AssignedBookCopyId!.Value)
             .ToListAsync(ct);
 
