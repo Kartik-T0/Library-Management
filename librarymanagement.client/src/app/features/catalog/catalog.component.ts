@@ -96,10 +96,20 @@ interface PagedBooks {
             <span>{{ themeService.t('Number of copies', 'प्रतियों की संख्या') }}</span>
             <input type="number" min="0" max="100" [(ngModel)]="newBook.initialCopies" name="copies" />
           </label>
-          <label>
-            <span>{{ themeService.t('Shelf / location (optional)', 'शेल्फ़ / स्थान (वैकल्पिक)') }}</span>
-            <input [(ngModel)]="newBook.copyLocation" name="copyLoc" placeholder="Main Stacks" />
-          </label>
+          <div class="form-field">
+            <span class="field-label">{{ themeService.t('Shelf / location (optional)', 'शेल्फ़ / स्थान (वैकल्पिक)') }}</span>
+            <app-pill-select
+              [options]="shelfOptions"
+              [value]="newBook.copyLocation"
+              (valueChange)="newBook.copyLocation = $event"
+              [placeholder]="themeService.t('Select shelf...', 'शेल्फ़ चुनें...')"
+              [fullWidth]="true"
+              [fieldStyle]="true"
+              [searchable]="true"
+              [clearable]="true"
+              [searchPlaceholder]="themeService.t('Search shelf...', 'शेल्फ़ खोजें...')"
+              ariaLabel="Select shelf" />
+          </div>
           <label class="full-span">
             <span>{{ themeService.t('Description', 'विवरण') }}</span>
             <textarea [(ngModel)]="newBook.description" rows="2" name="desc"></textarea>
@@ -167,146 +177,210 @@ interface PagedBooks {
       <!-- Book details modal -->
       <div class="modal-backdrop" *ngIf="selectedBook()" (click)="closeDetail()">
         <div class="modal-card" (click)="$event.stopPropagation()">
-          <div class="modal-top">
-            <div class="modal-cover-wrap">
-              <div class="modal-cover" [class.fallback]="showCoverFallback(selectedBook()!)">
-                <img
-                  *ngIf="!showCoverFallback(selectedBook()!)"
-                  [src]="coverSrc(selectedBook()!)"
-                  [alt]="selectedBook()!.title"
-                  (error)="onImgError(selectedBook()!.id)" />
-                <div class="cover-fallback modal-fb" *ngIf="showCoverFallback(selectedBook()!)">
-                  <span class="fb-title">{{ selectedBook()!.title }}</span>
-                  <span class="fb-author">{{ selectedBook()!.author }}</span>
-                </div>
-              </div>
-              <label *ngIf="authService.hasPermission('books.manage')" class="upload-cover-btn">
-                <input type="file" accept="image/*" (change)="onCoverSelected($event, selectedBook()!.id)" hidden />
-                {{ uploadingCover() ? themeService.t('Uploading...', 'अपलोड हो रहा है...') : themeService.t('Upload cover', 'कवर अपलोड करें') }}
-              </label>
-            </div>
-            <div class="modal-meta" *ngIf="!editingBook(); else editBookTpl">
-              <span class="cat-pill">{{ selectedBook()!.category }}</span>
-              <h2>{{ selectedBook()!.title }}</h2>
-              <p class="author">{{ selectedBook()!.author }} · {{ selectedBook()!.publisher }} ({{ selectedBook()!.publicationYear }})</p>
-              <p class="isbn">ISBN: {{ selectedBook()!.isbn }}</p>
-              <p class="desc">{{ selectedBook()!.description || 'No description available.' }}</p>
-              <div class="meta-actions">
-                <div class="avail-badge">
-                  {{ selectedBook()!.availableCopies }} of {{ selectedBook()!.totalCopies }} copies available
-                </div>
-                <button
-                  *ngIf="authService.hasPermission('books.manage')"
-                  type="button"
-                  class="mini-btn"
-                  (click)="startEditBook()">
-                  {{ themeService.t('Edit details', 'विवरण संपादित करें') }}
-                </button>
-              </div>
-            </div>
-            <ng-template #editBookTpl>
-              <form class="modal-meta" (ngSubmit)="saveBookEdit()">
-                <div class="alert error" *ngIf="modalError()">{{ modalError() }}</div>
-                <div class="grid-2 compact-grid">
-                  <label class="full-span">
-                    <span>{{ themeService.t('Title', 'शीर्षक') }} *</span>
-                    <input [(ngModel)]="editBookForm.title" name="editTitle" required />
-                  </label>
-                  <label>
-                    <span>{{ themeService.t('Author', 'लेखक') }} *</span>
-                    <input [(ngModel)]="editBookForm.author" name="editAuthor" required />
-                  </label>
-                  <div class="form-field">
-                    <span class="field-label">{{ themeService.t('Category', 'श्रेणी') }}</span>
-                    <app-pill-select
-                      [options]="categoryOptions"
-                      [value]="editBookForm.category"
-                      (valueChange)="editBookForm.category = $event"
-                      [placeholder]="themeService.t('Select category...', 'श्रेणी चुनें...')"
-                      [fullWidth]="true"
-                      [fieldStyle]="true"
-                      [searchable]="true"
-                      [searchPlaceholder]="themeService.t('Search category...', 'श्रेणी खोजें...')"
-                      ariaLabel="Edit book category" />
+          <div class="modal-body">
+            <div class="modal-top">
+              <div class="modal-cover-wrap">
+                <div class="modal-cover" [class.fallback]="showCoverFallback(selectedBook()!)">
+                  <img
+                    *ngIf="!showCoverFallback(selectedBook()!)"
+                    [src]="coverSrc(selectedBook()!)"
+                    [alt]="selectedBook()!.title"
+                    (error)="onImgError(selectedBook()!.id)" />
+                  <div class="cover-fallback modal-fb" *ngIf="showCoverFallback(selectedBook()!)">
+                    <span class="fb-title">{{ selectedBook()!.title }}</span>
+                    <span class="fb-author">{{ selectedBook()!.author }}</span>
                   </div>
-                  <label>
-                    <span>{{ themeService.t('ISBN (10 or 13 digits)', 'ISBN') }}</span>
-                    <input [(ngModel)]="editBookForm.isbn" name="editIsbn" />
-                  </label>
-                  <label>
-                    <span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span>
-                    <input [(ngModel)]="editBookForm.publisher" name="editPub" />
-                  </label>
-                  <label>
-                    <span>{{ themeService.t('Year', 'वर्ष') }}</span>
-                    <input type="number" [(ngModel)]="editBookForm.publicationYear" name="editYr" />
-                  </label>
-                  <label class="full-span">
-                    <span>{{ themeService.t('Description', 'विवरण') }}</span>
-                    <textarea [(ngModel)]="editBookForm.description" name="editDesc" rows="3"></textarea>
-                  </label>
                 </div>
-                <div class="edit-actions">
-                  <button type="button" class="mini-btn" (click)="cancelEditBook()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
-                  <button type="submit" class="save-btn" [disabled]="savingBook() || !editBookForm.title.trim() || !editBookForm.author.trim()">
-                    {{ savingBook() ? themeService.t('Saving...', 'सहेजा जा रहा है...') : themeService.t('Save changes', 'परिवर्तन सहेजें') }}
+                <label *ngIf="authService.hasPermission('books.manage')" class="upload-cover-btn">
+                  <input type="file" accept="image/*" (change)="onCoverSelected($event, selectedBook()!.id)" hidden />
+                  {{ uploadingCover() ? themeService.t('Uploading...', 'अपलोड हो रहा है...') : themeService.t('Upload cover', 'कवर अपलोड करें') }}
+                </label>
+              </div>
+              <div class="modal-meta" *ngIf="!editingBook(); else editBookTpl">
+                <span class="cat-pill">{{ selectedBook()!.category }}</span>
+                <h2>{{ selectedBook()!.title }}</h2>
+                <p class="author">{{ selectedBook()!.author }} · {{ selectedBook()!.publisher }} ({{ selectedBook()!.publicationYear }})</p>
+                <p class="isbn">ISBN: {{ selectedBook()!.isbn }}</p>
+                <p class="desc">{{ selectedBook()!.description || 'No description available.' }}</p>
+                <div class="meta-actions">
+                  <div class="avail-badge">
+                    {{ selectedBook()!.availableCopies }} of {{ selectedBook()!.totalCopies }} copies available
+                  </div>
+                  <button
+                    *ngIf="authService.hasPermission('books.manage')"
+                    type="button"
+                    class="mini-btn"
+                    (click)="startEditBook()">
+                    {{ themeService.t('Edit details', 'विवरण संपादित करें') }}
                   </button>
                 </div>
-              </form>
-            </ng-template>
-            <button type="button" class="close-x" (click)="closeDetail()">✕</button>
-          </div>
+              </div>
+              <ng-template #editBookTpl>
+                <form class="modal-meta" (ngSubmit)="saveBookEdit()">
+                  <div class="alert error" *ngIf="modalError()">{{ modalError() }}</div>
+                  <div class="grid-2 compact-grid">
+                    <label class="full-span">
+                      <span>{{ themeService.t('Title', 'शीर्षक') }} *</span>
+                      <input [(ngModel)]="editBookForm.title" name="editTitle" required />
+                    </label>
+                    <label>
+                      <span>{{ themeService.t('Author', 'लेखक') }} *</span>
+                      <input [(ngModel)]="editBookForm.author" name="editAuthor" required />
+                    </label>
+                    <div class="form-field">
+                      <span class="field-label">{{ themeService.t('Category', 'श्रेणी') }}</span>
+                      <app-pill-select
+                        [options]="categoryOptions"
+                        [value]="editBookForm.category"
+                        (valueChange)="editBookForm.category = $event"
+                        [placeholder]="themeService.t('Select category...', 'श्रेणी चुनें...')"
+                        [fullWidth]="true"
+                        [fieldStyle]="true"
+                        [searchable]="true"
+                        [searchPlaceholder]="themeService.t('Search category...', 'श्रेणी खोजें...')"
+                        ariaLabel="Edit book category" />
+                    </div>
+                    <label>
+                      <span>{{ themeService.t('ISBN (10 or 13 digits)', 'ISBN') }}</span>
+                      <input [(ngModel)]="editBookForm.isbn" name="editIsbn" />
+                    </label>
+                    <label>
+                      <span>{{ themeService.t('Publisher', 'प्रकाशक') }}</span>
+                      <input [(ngModel)]="editBookForm.publisher" name="editPub" />
+                    </label>
+                    <label>
+                      <span>{{ themeService.t('Year', 'वर्ष') }}</span>
+                      <input type="number" [(ngModel)]="editBookForm.publicationYear" name="editYr" />
+                    </label>
+                    <label class="full-span">
+                      <span>{{ themeService.t('Description', 'विवरण') }}</span>
+                      <textarea [(ngModel)]="editBookForm.description" name="editDesc" rows="3"></textarea>
+                    </label>
+                  </div>
+                  <div class="edit-actions">
+                    <button type="button" class="mini-btn" (click)="cancelEditBook()">{{ themeService.t('Cancel', 'रद्द करें') }}</button>
+                    <button type="submit" class="save-btn" [disabled]="savingBook() || !editBookForm.title.trim() || !editBookForm.author.trim()">
+                      {{ savingBook() ? themeService.t('Saving...', 'सहेजा जा रहा है...') : themeService.t('Save changes', 'परिवर्तन सहेजें') }}
+                    </button>
+                  </div>
+                </form>
+              </ng-template>
+              <button type="button" class="close-x" (click)="closeDetail()">✕</button>
+            </div>
 
-          <div class="copies-section">
-            <div class="copies-head">
-              <h4>{{ themeService.t('Physical copies', 'भौतिक प्रतियाँ') }} ({{ selectedCopies().length }})</h4>
-              <div class="add-copies-bar" *ngIf="authService.hasPermission('books.manage')">
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  class="copies-count-input"
-                  [(ngModel)]="batchCopies.count"
-                  name="batchCount"
-                  [title]="themeService.t('Number of copies to add', 'जोड़ने के लिए प्रतियों की संख्या')" />
-                <input
-                  type="text"
-                  class="copies-loc-input"
-                  [(ngModel)]="batchCopies.location"
-                  name="batchLoc"
-                  [placeholder]="themeService.t('Shelf (e.g. Main Stacks)', 'शेल्फ़ स्थान')" />
-                <button
-                  type="button"
-                  class="mini-btn"
-                  [disabled]="addingCopies() || batchCopies.count < 1"
-                  (click)="addCopiesToSelected()">
-                  {{ addingCopies() ? '...' : themeService.t('+ Add copies', '+ प्रतियाँ जोड़ें') }}
-                </button>
+            <div class="copies-section">
+              <div class="copies-head">
+                <h4>{{ themeService.t('Physical copies', 'भौतिक प्रतियाँ') }} ({{ selectedCopies().length }})</h4>
+                <div class="add-copies-bar" *ngIf="authService.hasPermission('books.manage')">
+                  <input
+                    type="number"
+                    min="1"
+                    max="100"
+                    class="copies-count-input"
+                    [(ngModel)]="batchCopies.count"
+                    name="batchCount"
+                    [title]="themeService.t('Number of copies to add', 'जोड़ने के लिए प्रतियों की संख्या')" />
+                  <app-pill-select
+                    class="copies-shelf-select"
+                    [options]="shelfOptions"
+                    [value]="batchCopies.location"
+                    (valueChange)="batchCopies.location = $event"
+                    [placeholder]="themeService.t('Select shelf...', 'शेल्फ़ चुनें...')"
+                    [fieldStyle]="true"
+                    [searchable]="true"
+                    [clearable]="true"
+                    [searchPlaceholder]="themeService.t('Search shelf...', 'शेल्फ़ खोजें...')"
+                    ariaLabel="Select shelf" />
+                  <button
+                    type="button"
+                    class="mini-btn add-copies-btn"
+                    [disabled]="addingCopies() || batchCopies.count < 1"
+                    (click)="addCopiesToSelected()">
+                    {{ addingCopies() ? '...' : themeService.t('+ Add copies', '+ प्रतियाँ जोड़ें') }}
+                  </button>
+                </div>
+              </div>
+              <div class="alert error" *ngIf="modalError() && !editingBook()">{{ modalError() }}</div>
+              <div class="copies-list-area" [class.manage-space]="authService.hasPermission('books.manage')">
+                <table class="copies-table" *ngIf="selectedCopies().length > 0; else noCopies">
+                  <thead>
+                    <tr>
+                      <th *ngIf="authService.hasPermission('books.manage')" class="select-col">
+                        <label class="select-all-label">
+                          <input
+                            type="checkbox"
+                            class="copy-checkbox"
+                            [checked]="allDeletableSelected()"
+                            [indeterminate]="someDeletableSelected()"
+                            [disabled]="deletableCopies().length === 0"
+                            (change)="toggleSelectAllCopies($event)"
+                            [attr.aria-label]="themeService.t('Select all copies', 'सभी प्रतियाँ चुनें')" />
+                          <span>{{ themeService.t('Select all', 'सभी चुनें') }}</span>
+                        </label>
+                      </th>
+                      <th>{{ themeService.t('Barcode', 'बारकोड') }}</th>
+                      <th>{{ themeService.t('Location', 'स्थान') }}</th>
+                      <th>{{ themeService.t('Status', 'स्थिति') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr *ngFor="let c of selectedCopies()" [class.row-selected]="isCopySelected(c.id)">
+                      <td *ngIf="authService.hasPermission('books.manage')" class="select-col">
+                        <label
+                          class="checkbox-hit"
+                          [class.is-disabled]="!canDeleteCopy(c)"
+                          [title]="!canDeleteCopy(c)
+                            ? themeService.t('Cannot delete a copy that is currently borrowed or on hold', 'उधार दी गई या आरक्षित प्रति को हटाया नहीं जा सकता')
+                            : themeService.t('Tick to delete this copy', 'इस प्रति को हटाने के लिए चुनें')">
+                          <input
+                            type="checkbox"
+                            class="copy-checkbox"
+                            [checked]="isCopySelected(c.id)"
+                            [disabled]="!canDeleteCopy(c)"
+                            (change)="toggleCopySelection(c.id, $event)"
+                            [attr.aria-label]="'Select copy ' + c.barcode" />
+                        </label>
+                      </td>
+                      <td class="mono">{{ c.barcode }}</td>
+                      <td>{{ c.location }}</td>
+                      <td><span class="status-pill">{{ formatCopyStatus(c.status) }}</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+                <ng-template #noCopies>
+                  <p class="muted">{{ themeService.t('No physical copies registered yet.', 'अभी तक कोई भौतिक प्रति पंजीकृत नहीं है।') }}</p>
+                </ng-template>
               </div>
             </div>
-            <div class="alert error" *ngIf="modalError() && !editingBook()">{{ modalError() }}</div>
-            <table class="copies-table" *ngIf="selectedCopies().length > 0; else noCopies">
-              <thead>
-                <tr><th>Barcode</th><th>Location</th><th>Status</th></tr>
-              </thead>
-              <tbody>
-                <tr *ngFor="let c of selectedCopies()">
-                  <td class="mono">{{ c.barcode }}</td>
-                  <td>{{ c.location }}</td>
-                  <td><span class="status-pill">{{ formatCopyStatus(c.status) }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-            <ng-template #noCopies>
-              <p class="muted">No physical copies registered yet.</p>
-            </ng-template>
           </div>
 
           <div class="modal-footer" *ngIf="authService.hasPermission('books.manage')">
-            <app-hold-button
-              [label]="themeService.t('Hold to delete book', 'पुस्तक हटाने के लिए दबाए रखें')"
-              [confirmedLabel]="themeService.t('✓ Deleted', '✓ हटाया गया')"
-              (confirmedAction)="deleteBook(selectedBook()!.id)" />
+            <div class="selection-summary" *ngIf="selectedCopyCount() > 0">
+              <span>
+                {{ selectedCopyCount() }}
+                {{ selectedCopyCount() === 1 ? themeService.t('copy selected', 'प्रति चयनित') : themeService.t('copies selected', 'प्रतियाँ चयनित') }}
+              </span>
+              <button type="button" class="clear-sel-btn" (click)="clearCopySelection()">
+                {{ themeService.t('Clear', 'साफ़ करें') }}
+              </button>
+            </div>
+            <div class="footer-actions">
+              <app-hold-button
+                *ngIf="selectedCopyCount() > 0 && !deletingCopies()"
+                [label]="selectedCopyCount() === 1
+                  ? themeService.t('Hold to delete copy', 'प्रति हटाने के लिए दबाए रखें')
+                  : themeService.t('Hold to delete ' + selectedCopyCount() + ' copies', selectedCopyCount() + ' प्रतियाँ हटाने के लिए दबाए रखें')"
+                [confirmedLabel]="themeService.t('✓ Deleted', '✓ हटाया गया')"
+                (confirmedAction)="deleteSelectedCopies()" />
+              <button *ngIf="deletingCopies()" type="button" class="mini-btn" disabled>
+                {{ themeService.t('Deleting...', 'हटाया जा रहा है...') }}
+              </button>
+              <app-hold-button
+                *ngIf="!deletingBook()"
+                [label]="themeService.t('Hold to delete book', 'पुस्तक हटाने के लिए दबाए रखें')"
+                [confirmedLabel]="themeService.t('✓ Deleted', '✓ हटाया गया')"
+                (confirmedAction)="deleteBook(selectedBook()!.id)" />
+            </div>
           </div>
         </div>
       </div>
@@ -396,12 +470,20 @@ interface PagedBooks {
       display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 50;
     }
     .modal-card {
-      background: var(--bg-card, #FFFFFF); border-radius: 16px; padding: 24px 28px;
-      max-width: 640px; width: 100%; max-height: 85vh; overflow-y: auto;
+      background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #ECEAE4);
+      border-radius: 16px; padding: 0;
+      max-width: 680px; width: 100%; max-height: 85vh;
+      display: flex; flex-direction: column; overflow: hidden;
       box-shadow: 0 24px 48px rgba(0,0,0,0.22);
     }
+    .modal-body {
+      padding: 24px 28px 18px;
+      overflow-y: auto;
+      flex: 1;
+      min-height: 0;
+    }
     .modal-top { display: flex; gap: 20px; align-items: flex-start; position: relative; }
-    .modal-meta { flex: 1; }
+    .modal-meta { flex: 1; min-width: 0; }
     .modal-meta h2 { margin: 4px 0 6px; font-size: 20px; }
     .desc { font-size: 13.5px; color: var(--text-muted, #5C5A52); line-height: 1.5; margin: 10px 0; }
     .avail-badge { display: inline-block; background: #E8F5EC; color: #1E6F43; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; }
@@ -411,15 +493,131 @@ interface PagedBooks {
     .mini-btn:disabled, .save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .close-x { border: none; background: transparent; font-size: 18px; cursor: pointer; color: #78766E; }
     .copies-section { margin-top: 20px; border-top: 1px solid var(--border-color, #ECEAE4); padding-top: 14px; }
-    .copies-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+    .copies-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
     .copies-head h4 { margin: 0; }
-    .add-copies-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .copies-count-input { width: 64px; padding: 5px 8px; font-size: 12.5px; }
-    .copies-loc-input { width: 150px; padding: 5px 8px; font-size: 12.5px; }
+    .add-copies-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .copies-count-input { width: 64px; min-height: 38px; box-sizing: border-box; padding: 6px 8px; font-size: 13px; border-radius: 10px; }
+    .copies-shelf-select { width: 170px; }
+    :host ::ng-deep .copies-shelf-select .pill-select { width: 170px; min-width: 170px; }
+    .add-copies-btn { min-height: 38px; padding: 6px 14px; border-radius: 10px; font-size: 12.5px; }
+    .copies-list-area.manage-space { min-height: 172px; }
     .copies-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    .copies-table th { text-align: left; color: #78766E; padding: 6px; border-bottom: 1px solid #ECEAE4; }
-    .copies-table td { padding: 8px 6px; border-bottom: 1px solid #F3F1EC; }
-    .modal-footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-color, #ECEAE4); display: flex; justify-content: flex-end; }
+    .copies-table th { text-align: left; color: #78766E; padding: 6px; border-bottom: 1px solid var(--border-color, #ECEAE4); }
+    .copies-table td { padding: 8px 6px; border-bottom: 1px solid var(--border-color, #F3F1EC); vertical-align: middle; }
+    .copies-table tr.row-selected td { background: rgba(220, 38, 38, 0.06); }
+    :host-context([data-theme="dark"]) .copies-table tr.row-selected td { background: rgba(248, 113, 113, 0.1); }
+    .select-col { width: 106px; white-space: nowrap; }
+    .select-all-label {
+      display: inline-flex; align-items: center; gap: 7px;
+      cursor: pointer; user-select: none; font-weight: 600; font-size: 12px;
+      color: var(--text-muted, #6E6C64); min-height: 28px;
+    }
+    .checkbox-hit {
+      display: inline-flex; align-items: center; justify-content: flex-start;
+      min-width: 28px; min-height: 28px; cursor: pointer;
+    }
+    .checkbox-hit.is-disabled { cursor: not-allowed; }
+    .copy-checkbox {
+      --icon-check: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>");
+      --icon-dash: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'><line x1='5' y1='12' x2='19' y2='12'/></svg>");
+      appearance: none;
+      -webkit-appearance: none;
+      display: inline-grid;
+      place-content: center;
+      inline-size: 17px;
+      block-size: 17px;
+      margin: 0;
+      padding: 0 !important;
+      border-radius: 5px;
+      border: 1.6px solid var(--border-color, #C9C5B8);
+      background: var(--bg-surface, #FAF9F6);
+      color: #F5E6C8;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    :host-context([data-theme="dark"]) .copy-checkbox {
+      border-color: rgba(217, 179, 118, 0.36) !important;
+    }
+    .copy-checkbox::before {
+      content: "";
+      inline-size: 11px;
+      block-size: 11px;
+      background-color: currentColor;
+      -webkit-mask: var(--checkbox-icon) no-repeat center / contain;
+      mask: var(--checkbox-icon) no-repeat center / contain;
+      transform: scale(0);
+      transition: transform 0.14s ease;
+    }
+    .copy-checkbox:checked {
+      --checkbox-icon: var(--icon-check);
+      background: #1E543D !important;
+      border-color: #1E543D !important;
+    }
+    .copy-checkbox:indeterminate {
+      --checkbox-icon: var(--icon-dash);
+      background: #1E543D !important;
+      border-color: #1E543D !important;
+    }
+    :host-context([data-theme="dark"]) .copy-checkbox:checked,
+    :host-context([data-theme="dark"]) .copy-checkbox:indeterminate {
+      background: #2E6F52 !important;
+      border-color: #D9B376 !important;
+    }
+    .copy-checkbox:is(:checked, :indeterminate)::before {
+      transform: scale(1);
+    }
+    .copy-checkbox:focus:not(:focus-visible) {
+      box-shadow: none !important;
+    }
+    .copy-checkbox:focus-visible {
+      outline: 2px solid var(--accent-gold, #C59B57);
+      outline-offset: 2px;
+      box-shadow: none !important;
+    }
+    .copy-checkbox:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .modal-footer {
+      flex-shrink: 0;
+      padding: 14px 28px 18px;
+      border-top: 1px solid var(--border-color, #ECEAE4);
+      background: var(--bg-card, #FFFFFF);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 15;
+    }
+    .selection-summary {
+      margin-right: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted, #6E6C64);
+    }
+    .clear-sel-btn {
+      border: none;
+      background: transparent;
+      color: var(--accent-gold, #C59B57);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 2px 4px;
+      text-decoration: underline;
+    }
+    .footer-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-left: auto;
+    }
     .mono { font-family: ui-monospace, monospace; }
     .status-pill { background: #E9F0FC; color: #2B59B5; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
     .pager { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border-color, #ECEAE4); }
@@ -432,6 +630,8 @@ interface PagedBooks {
 export class CatalogComponent implements OnInit {
   readonly categories = ['Fiction', 'Non-Fiction', 'Science', 'Technology', 'History', 'Biography', 'Philosophy', 'Arts', 'Children', 'Reference'];
   readonly categoryOptions: PillSelectOption[] = this.categories.map(c => ({ value: c, label: c }));
+  readonly shelves = ['Shelf A', 'Shelf B', 'Shelf C', 'Shelf D'];
+  readonly shelfOptions: PillSelectOption[] = this.shelves.map(s => ({ value: s, label: s }));
   readonly loading = signal(true);
   readonly showAdd = signal(false);
   readonly lookingUp = signal(false);
@@ -449,7 +649,27 @@ export class CatalogComponent implements OnInit {
   readonly savingBook = signal(false);
   readonly savingNewBook = signal(false);
   readonly addingCopies = signal(false);
+  readonly deletingCopies = signal(false);
+  readonly deletingBook = signal(false);
+  readonly selectedCopyIds = signal<Set<string>>(new Set());
   readonly modalError = signal<string | null>(null);
+
+  readonly deletableCopies = computed(() =>
+    this.selectedCopies().filter((c) => this.canDeleteCopy(c))
+  );
+
+  readonly selectedCopyCount = computed(() => this.selectedCopyIds().size);
+
+  readonly allDeletableSelected = computed(() => {
+    const deletable = this.deletableCopies();
+    const selected = this.selectedCopyIds();
+    return deletable.length > 0 && deletable.every((c) => selected.has(c.id));
+  });
+
+  readonly someDeletableSelected = computed(() => {
+    const count = this.selectedCopyCount();
+    return count > 0 && !this.allDeletableSelected();
+  });
 
   search = '';
   categoryFilter = '';
@@ -526,15 +746,89 @@ export class CatalogComponent implements OnInit {
 
   deleteBook(bookId: string): void {
     this.error.set(null);
+    this.modalError.set(null);
+    this.deletingBook.set(true);
     this.http.delete(`/api/books/${bookId}`).subscribe({
       next: () => {
+        this.deletingBook.set(false);
         this.selectedBook.set(null);
+        this.selectedCopyIds.set(new Set());
         this.books.update((list) => list.filter((b) => b.id !== bookId));
         this.totalCount.update((c) => Math.max(0, c - 1));
         this.info.set(this.themeService.t('Book deleted.', 'पुस्तक हटा दी गई।'));
       },
       error: (err) => {
-        this.error.set(err?.error?.error || 'Could not delete book.');
+        this.deletingBook.set(false);
+        const msg = err?.error?.error || 'Could not delete book.';
+        this.modalError.set(msg);
+      }
+    });
+  }
+
+  canDeleteCopy(copy: CopyItem): boolean {
+    return copy.status !== 'OnLoan' && copy.status !== 'OnHold';
+  }
+
+  isCopySelected(copyId: string): boolean {
+    return this.selectedCopyIds().has(copyId);
+  }
+
+  toggleCopySelection(copyId: string, event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.selectedCopyIds.update((prev) => {
+      const next = new Set(prev);
+      if (checked) {
+        next.add(copyId);
+      } else {
+        next.delete(copyId);
+      }
+      return next;
+    });
+  }
+
+  toggleSelectAllCopies(event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    if (!checked) {
+      this.selectedCopyIds.set(new Set());
+      return;
+    }
+    this.selectedCopyIds.set(new Set(this.deletableCopies().map((c) => c.id)));
+  }
+
+  clearCopySelection(): void {
+    this.selectedCopyIds.set(new Set());
+  }
+
+  deleteSelectedCopies(): void {
+    const b = this.selectedBook();
+    const copyIds = Array.from(this.selectedCopyIds());
+    if (!b || copyIds.length === 0) return;
+
+    this.deletingCopies.set(true);
+    this.modalError.set(null);
+    this.http.post<{ deletedCount: number }>(`/api/books/${b.id}/copies/delete`, { copyIds }).subscribe({
+      next: () => {
+        const deletedSet = new Set(copyIds);
+        const currentCopies = this.selectedCopies();
+        const removedCopies = currentCopies.filter((c) => deletedSet.has(c.id));
+        const removedAvailable = removedCopies.filter((c) => c.status === 'Available').length;
+
+        this.selectedCopies.set(currentCopies.filter((c) => !deletedSet.has(c.id)));
+        this.selectedCopyIds.set(new Set());
+        this.selectedBook.update((curr) =>
+          curr
+            ? {
+                ...curr,
+                totalCopies: Math.max(0, curr.totalCopies - removedCopies.length),
+                availableCopies: Math.max(0, curr.availableCopies - removedAvailable)
+              }
+            : curr
+        );
+        this.deletingCopies.set(false);
+      },
+      error: (err) => {
+        this.deletingCopies.set(false);
+        this.modalError.set(err?.error?.error || 'Could not delete selected copies.');
       }
     });
   }
@@ -576,6 +870,7 @@ export class CatalogComponent implements OnInit {
   openBookDetail(book: BookItem): void {
     this.editingBook.set(false);
     this.modalError.set(null);
+    this.selectedCopyIds.set(new Set());
     this.batchCopies = { count: 1, location: '' };
     this.http.get<BookDetail>(`/api/books/${book.id}`).subscribe({
       next: (detail) => this.selectedBook.set(detail),
@@ -590,6 +885,7 @@ export class CatalogComponent implements OnInit {
   closeDetail(): void {
     this.selectedBook.set(null);
     this.selectedCopies.set([]);
+    this.selectedCopyIds.set(new Set());
     this.editingBook.set(false);
     this.modalError.set(null);
   }

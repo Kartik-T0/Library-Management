@@ -95,6 +95,26 @@ public class BooksController(IBookService bookService, IIsbnLookupService isbnLo
     }
 
     [Authorize(Policy = Permissions.BooksManage)]
+    [HttpPost("{id:guid}/copies/delete")]
+    public async Task<IActionResult> DeleteCopiesBatch(Guid id, [FromBody] DeleteCopiesBatchRequest request, CancellationToken ct)
+    {
+        var result = await bookService.DeleteCopiesBatchAsync(id, request.CopyIds, ct);
+        return result.Succeeded
+            ? Ok(new { deletedCount = result.Data })
+            : StatusCode(result.StatusCode, new { error = result.Error });
+    }
+
+    [Authorize(Policy = Permissions.BooksManage)]
+    [HttpDelete("{id:guid}/copies/{copyId:guid}")]
+    public async Task<IActionResult> DeleteCopy(Guid id, Guid copyId, CancellationToken ct)
+    {
+        var result = await bookService.DeleteCopiesBatchAsync(id, [copyId], ct);
+        return result.Succeeded
+            ? NoContent()
+            : StatusCode(result.StatusCode, new { error = result.Error });
+    }
+
+    [Authorize(Policy = Permissions.BooksManage)]
     [HttpPut("{id:guid}/cover")]
     public async Task<IActionResult> UploadCover(Guid id, IFormFile? file, CancellationToken ct)
     {

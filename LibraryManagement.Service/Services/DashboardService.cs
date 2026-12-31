@@ -23,7 +23,7 @@ public class DashboardService(
 
         var totalCopies = await db.BookCopies
             .AsNoTracking()
-            .CountAsync(c => c.Status != CopyStatus.Lost, ct);
+            .CountAsync(c => c.Status != CopyStatus.Lost && c.Status != CopyStatus.Withdrawn, ct);
 
         if (!includeStaffMetrics)
         {

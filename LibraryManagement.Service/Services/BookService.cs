@@ -183,7 +183,7 @@ public class BookService(
                 b.Category,
                 b.Description,
                 b.CoverImagePath != null,
-                b.Copies.Count,
+                b.Copies.Count(c => c.Status != CopyStatus.Withdrawn),
                 b.Copies.Count(c => c.Status == CopyStatus.Available),
                 b.CreatedAtUtc,
                 b.UpdatedAtUtc))
@@ -323,7 +323,7 @@ public class BookService(
 
         var copies = await db.BookCopies
             .AsNoTracking()
-            .Where(c => c.BookId == bookId)
+            .Where(c => c.BookId == bookId && c.Status != CopyStatus.Withdrawn)
             .OrderBy(c => c.Barcode)
             .Select(c => new BookCopyResponse(c.Id, c.BookId, c.Barcode, c.Status, c.Location, c.AcquiredOnUtc, c.RowVersion))
             .ToListAsync(ct);
@@ -358,6 +358,102 @@ public class BookService(
         return ServiceResult<IReadOnlyList<BookCopyResponse>>.Ok(copies.Select(ToCopyResponse).ToList(), 201);
     }
 
+    public async Task<ServiceResult<int>> DeleteCopiesBatchAsync(
+        Guid bookId,
+        IReadOnlyCollection<Guid> copyIds,
+        CancellationToken ct = default)
+    {
+        if (copyIds is null || copyIds.Count == 0)
+        {
+            return ServiceResult<int>.Fail("Select at least one copy to delete.", 400);
+        }
+
+        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId && !b.IsDeleted, ct);
+        if (!bookExists)
+        {
+            return ServiceResult<int>.Fail("Book not found.", 404);
+        }
+
+        var distinctIds = copyIds.Distinct().ToList();
+        var copies = await db.BookCopies
+            .Where(c => c.BookId == bookId && distinctIds.Contains(c.Id) && c.Status != CopyStatus.Withdrawn)
+            .ToListAsync(ct);
+
+        if (copies.Count == 0)
+        {
+            return ServiceResult<int>.Fail("No matching physical copies found.", 404);
+        }
+
+        var targetIds = copies.Select(c => c.Id).ToList();
+
+        var activeLoanCopyIds = await db.Loans
+            .AsNoTracking()
+            .Where(l => targetIds.Contains(l.BookCopyId) && l.ReturnedOnUtc == null)
+            .Select(l => l.BookCopyId)
+            .ToHashSetAsync(ct);
+
+        var borrowedCopies = copies
+            .Where(c => c.Status == CopyStatus.OnLoan || activeLoanCopyIds.Contains(c.Id))
+            .ToList();
+        if (borrowedCopies.Count > 0)
+        {
+            var barcodes = string.Join(", ", borrowedCopies.Select(c => c.Barcode));
+            return ServiceResult<int>.Fail($"Cannot delete borrowed copies ({barcodes}). Return them first.", 409);
+        }
+
+        var activeHoldCopyIds = await db.Holds
+            .AsNoTracking()
+            .Where(h => h.AssignedBookCopyId != null
+                        && targetIds.Contains(h.AssignedBookCopyId.Value)
+                        && h.Status == HoldStatus.ReadyForPickup)
+            .Select(h => h.AssignedBookCopyId!.Value)
+            .ToHashSetAsync(ct);
+
+        var heldCopies = copies
+            .Where(c => c.Status == CopyStatus.OnHold || activeHoldCopyIds.Contains(c.Id))
+            .ToList();
+        if (heldCopies.Count > 0)
+        {
+            var barcodes = string.Join(", ", heldCopies.Select(c => c.Barcode));
+            return ServiceResult<int>.Fail($"Cannot delete copies assigned to active holds ({barcodes}). Cancel the hold first.", 409);
+        }
+
+        var historicalLoanCopyIds = await db.Loans
+            .AsNoTracking()
+            .Where(l => targetIds.Contains(l.BookCopyId))
+            .Select(l => l.BookCopyId)
+            .ToHashSetAsync(ct);
+
+        var removableIds = targetIds.Where(id => !historicalLoanCopyIds.Contains(id)).ToList();
+        if (removableIds.Count > 0)
+        {
+            var pastHolds = await db.Holds
+                .Where(h => h.AssignedBookCopyId != null && removableIds.Contains(h.AssignedBookCopyId.Value))
+                .ToListAsync(ct);
+            foreach (var hold in pastHolds)
+            {
+                hold.AssignedBookCopyId = null;
+                hold.RowVersion = Guid.NewGuid().ToByteArray();
+            }
+        }
+
+        foreach (var copy in copies)
+        {
+            if (historicalLoanCopyIds.Contains(copy.Id))
+            {
+                copy.Status = CopyStatus.Withdrawn;
+                copy.RowVersion = Guid.NewGuid().ToByteArray();
+            }
+            else
+            {
+                db.BookCopies.Remove(copy);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<int>.Ok(copies.Count);
+    }
+
     private async Task<List<BookCopy>> BuildAutoCopiesAsync(
         Guid tenantId,
         Guid bookId,
@@ -386,7 +482,7 @@ public class BookService(
             }
         }
 
-        var shelfLocation = string.IsNullOrWhiteSpace(location) ? "Main Shelf" : location.Trim();
+        var shelfLocation = string.IsNullOrWhiteSpace(location) ? "Shelf A" : location.Trim();
         var copies = new List<BookCopy>(count);
         for (var i = 0; i < count; i++)
         {

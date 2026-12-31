@@ -149,6 +149,12 @@ public class AddCopiesBatchRequest
     public string? Location { get; set; }
 }
 
+public class DeleteCopiesBatchRequest
+{
+    [Required, MinLength(1)]
+    public List<Guid> CopyIds { get; set; } = [];
+}
+
 public interface IBookService
 {
     Task<ServiceResult<BookResponse>> CreateAsync(CreateBookRequest request, CancellationToken ct = default);
@@ -162,4 +168,5 @@ public interface IBookService
     Task<ServiceResult<BookResponse>> UploadCoverAsync(Guid bookId, Stream content, string contentType, long length, CancellationToken ct = default);
     Task<ServiceResult<(string FullPath, string ContentType)>> GetCoverFileAsync(Guid bookId, CancellationToken ct = default);
     Task<ServiceResult<IReadOnlyList<BookCopyResponse>>> AddCopiesBatchAsync(Guid bookId, AddCopiesBatchRequest request, CancellationToken ct = default);
+    Task<ServiceResult<int>> DeleteCopiesBatchAsync(Guid bookId, IReadOnlyCollection<Guid> copyIds, CancellationToken ct = default);
 }
