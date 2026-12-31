@@ -10,6 +10,7 @@ import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-sele
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton.component';
 import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface BookItem {
   id: string;
@@ -43,7 +44,7 @@ interface PagedBooks {
 @Component({
   selector: 'app-catalog',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent, HoldButtonComponent, SkeletonComponent, LoadingButtonDirective],
+  imports: [CommonModule, FormsModule, MagneticDirective, VelocityTiltDirective, PillSelectComponent, HoldButtonComponent, SkeletonComponent, LoadingButtonDirective, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -151,27 +152,13 @@ interface PagedBooks {
         </div>
       </div>
 
-      <div class="pager" *ngIf="!loading() && totalPages() > 1">
-        <span class="pager-info">
-          {{ themeService.t('Showing page', 'पृष्ठ') }} {{ page() }} {{ themeService.t('of', 'में से') }} {{ totalPages() }} ({{ totalCount() }} {{ themeService.t('books', 'पुस्तकें') }})
-        </span>
-        <div class="pager-btns">
-          <button type="button" class="page-btn" [disabled]="page() <= 1" (click)="loadBooks(page() - 1)">
-            {{ themeService.t('Previous', 'पिछला') }}
-          </button>
-          <button
-            type="button"
-            class="page-btn"
-            *ngFor="let p of pageNumbers()"
-            [class.active]="p === page()"
-            (click)="loadBooks(p)">
-            {{ p }}
-          </button>
-          <button type="button" class="page-btn" [disabled]="page() >= totalPages()" (click)="loadBooks(page() + 1)">
-            {{ themeService.t('Next', 'अगला') }}
-          </button>
-        </div>
-      </div>
+      <app-pagination
+        *ngIf="!loading() && totalCount() > 0"
+        [page]="page()"
+        [pageSize]="pageSize()"
+        [totalCount]="totalCount()"
+        (pageChange)="loadBooks($event)"
+        (pageSizeChange)="onPageSizeChange($event)" />
 
       <ng-template #skel>
         <app-skeleton shape="cards" [count]="6"></app-skeleton>
@@ -451,8 +438,8 @@ export class CatalogComponent implements OnInit {
   readonly books = signal<BookItem[]>([]);
   readonly totalCount = signal(0);
   readonly page = signal(1);
-  readonly pageSize = 24;
-  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize)));
+  readonly pageSize = signal(getSavedPageSize(20));
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
   readonly pageNumbers = computed(() => Array.from({ length: this.totalPages() }, (_, i) => i + 1));
   readonly selectedBook = signal<BookDetail | null>(null);
   readonly selectedCopies = signal<CopyItem[]>([]);
@@ -479,7 +466,15 @@ export class CatalogComponent implements OnInit {
 
   readonly failedCovers = signal<Set<string>>(new Set());
   readonly uploadingCover = signal(false);
+  readonly coverBlobUrls = signal<Record<string, string>>({});
+  private loadingCovers = new Set<string>();
   private coverVersion = 0;
+
+  ngOnDestroy(): void {
+    for (const url of Object.values(this.coverBlobUrls())) {
+      URL.revokeObjectURL(url);
+    }
+  }
 
   showCoverFallback(book: BookItem): boolean {
     return this.failedCovers().has(book.id) || !this.coverSrc(book);
@@ -487,13 +482,38 @@ export class CatalogComponent implements OnInit {
 
   coverSrc(book: BookItem): string {
     if (book.hasCover) {
-      return `/api/books/${book.id}/cover?v=${this.coverVersion}`;
+      const existing = this.coverBlobUrls()[book.id];
+      if (existing) return existing;
+      if (!this.loadingCovers.has(book.id)) {
+        this.loadCoverBlob(book.id);
+      }
+      return '';
     }
     const cleanIsbn = (book.isbn || '').replace(/[^0-9Xx]/g, '');
     if (cleanIsbn.length !== 10 && cleanIsbn.length !== 13) {
       return '';
     }
     return `https://covers.openlibrary.org/b/isbn/${cleanIsbn}-M.jpg?default=false`;
+  }
+
+  private loadCoverBlob(bookId: string, force = false): void {
+    if (this.loadingCovers.has(bookId) && !force) return;
+    this.loadingCovers.add(bookId);
+    this.http.get(`/api/books/${bookId}/cover?v=${this.coverVersion}`, { responseType: 'blob' }).subscribe({
+      next: (blob) => {
+        this.loadingCovers.delete(bookId);
+        const objectUrl = URL.createObjectURL(blob);
+        this.coverBlobUrls.update((map) => {
+          const prev = map[bookId];
+          if (prev) URL.revokeObjectURL(prev);
+          return { ...map, [bookId]: objectUrl };
+        });
+      },
+      error: () => {
+        this.loadingCovers.delete(bookId);
+        this.onImgError(bookId);
+      }
+    });
   }
 
   onImgError(bookId: string): void {
@@ -524,6 +544,7 @@ export class CatalogComponent implements OnInit {
     const file = input.files?.[0];
     if (!file) return;
     this.uploadingCover.set(true);
+    this.modalError.set(null);
     const form = new FormData();
     form.append('file', file);
     this.http.put(`/api/books/${bookId}/cover`, form).subscribe({
@@ -536,12 +557,13 @@ export class CatalogComponent implements OnInit {
         });
         this.selectedBook.update((b) => (b && b.id === bookId ? { ...b, hasCover: true } : b));
         this.books.update((list) => list.map((b) => (b.id === bookId ? { ...b, hasCover: true } : b)));
+        this.loadCoverBlob(bookId, true);
         this.uploadingCover.set(false);
         input.value = '';
       },
       error: (err) => {
         this.uploadingCover.set(false);
-        this.error.set(err?.error?.error || 'Could not upload cover.');
+        this.modalError.set(err?.error?.error || 'Could not upload cover.');
         input.value = '';
       }
     });
@@ -654,12 +676,17 @@ export class CatalogComponent implements OnInit {
     });
   }
 
+  onPageSizeChange(nextSize: number): void {
+    this.pageSize.set(nextSize);
+    this.loadBooks(1);
+  }
+
   loadBooks(page: number): void {
     const safePage = Math.max(1, page);
     this.page.set(safePage);
     this.loading.set(true);
     this.error.set(null);
-    const url = `/api/books?search=${encodeURIComponent(this.search)}&category=${encodeURIComponent(this.categoryFilter)}&page=${safePage}&pageSize=${this.pageSize}`;
+    const url = `/api/books?search=${encodeURIComponent(this.search)}&category=${encodeURIComponent(this.categoryFilter)}&page=${safePage}&pageSize=${this.pageSize()}`;
     this.http.get<PagedBooks>(url).subscribe({
       next: (res) => {
         this.books.set(res.items);

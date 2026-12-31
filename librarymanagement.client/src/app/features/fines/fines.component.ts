@@ -8,6 +8,7 @@ import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton.component';
 import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface FineItem {
   id: string;
@@ -34,7 +35,7 @@ interface MemberOption {
 @Component({
   selector: 'app-fines',
   standalone: true,
-  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
+  imports: [CommonModule, FormsModule, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -110,6 +111,19 @@ interface MemberOption {
       </form>
 
       <div class="card">
+        <div class="toolbar">
+          <input
+            type="search"
+            class="search-input"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            [placeholder]="themeService.t('Search by member name...', 'सदस्य के नाम से खोजें...')" />
+          <app-pill-select
+            [options]="reasonFilterOptions"
+            [value]="reasonFilter()"
+            (valueChange)="reasonFilter.set($any($event))"
+            ariaLabel="Filter by fine reason" />
+        </div>
         <ng-container *ngIf="!loading(); else skel">
           <div class="empty-state" *ngIf="fines().length === 0">
             {{ authService.hasPermission('fines.manage') ? themeService.t('There are no fines recorded.', 'कोई जुर्माना दर्ज नहीं है।') : themeService.t('There is no fine on your account.', 'आपके खाते पर कोई जुर्माना नहीं है।') }}
@@ -128,7 +142,7 @@ interface MemberOption {
               </tr>
             </thead>
             <tbody>
-              <tr *ngFor="let f of fines()">
+              <tr *ngFor="let f of filteredFines()">
                 <td [attr.data-label]="authService.hasPermission('fines.manage') ? 'Member' : 'Details'">
                   <div>
                     <div class="name" *ngIf="authService.hasPermission('fines.manage')">{{ f.memberName }}</div>
@@ -154,6 +168,14 @@ interface MemberOption {
             </tbody>
           </table>
         </ng-container>
+
+        <app-pagination
+          *ngIf="!loading() && totalCount() > 0"
+          [page]="page()"
+          [pageSize]="pageSize()"
+          [totalCount]="totalCount()"
+          (pageChange)="onPageChange($event)"
+          (pageSizeChange)="onPageSizeChange($event)" />
 
         <ng-template #skel>
           <app-skeleton shape="table" [count]="4" [columns]="6"></app-skeleton>
@@ -268,6 +290,8 @@ interface MemberOption {
     .empty-state { padding: 18px 14px; text-align: center; color: #6E6C64; font-size: 13.5px; background: #FAF9F6; border: 1px dashed #E2DFD7; border-radius: 10px; }
     .sk-row { height: 44px; border-radius: 8px; background: #F4F2ED; margin-bottom: 8px; }
     .my-summary { font-size: 14px; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .search-input { flex: 1; min-width: 220px; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(16, 20, 18, 0.5); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
     .modal-card { background: var(--bg-card, #FFFFFF); border: 1px solid var(--border-color, #ECEAE4); border-radius: 16px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.22); }
     .modal-card.action-modal { max-width: 460px; width: 100%; }
@@ -282,6 +306,27 @@ export class FinesComponent implements OnInit {
   readonly creatingFine = signal(false);
   readonly showAdd = signal(false);
   readonly fines = signal<FineItem[]>([]);
+  readonly searchQuery = signal('');
+  readonly reasonFilter = signal<'all' | 'overdue' | 'damage'>('all');
+  readonly reasonFilterOptions: PillSelectOption[] = [
+    { value: 'all', label: 'All reasons' },
+    { value: 'overdue', label: 'Overdue' },
+    { value: 'damage', label: 'Damaged / Lost' }
+  ];
+  readonly filteredFines = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const rf = this.reasonFilter();
+    return this.fines().filter((f) => {
+      const matchesName = !q || f.memberName.toLowerCase().includes(q);
+      if (!matchesName) return false;
+      if (rf === 'all') return true;
+      const reason = (f.reason || '').toLowerCase();
+      return rf === 'overdue' ? reason === 'overdue' : reason === 'damaged' || reason === 'lost';
+    });
+  });
+  readonly page = signal(1);
+  readonly pageSize = signal(getSavedPageSize(10));
+  readonly totalCount = signal(0);
   readonly members = signal<MemberOption[]>([]);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
@@ -312,11 +357,23 @@ export class FinesComponent implements OnInit {
     }
   }
 
-  loadFines(): void {
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.loadFines(nextPage);
+  }
+
+  onPageSizeChange(nextSize: number): void {
+    this.pageSize.set(nextSize);
+    this.page.set(1);
+    this.loadFines(1);
+  }
+
+  loadFines(targetPage = this.page()): void {
     this.loading.set(true);
-    this.http.get<{ items: FineItem[] }>('/api/fines?page=1&pageSize=50').subscribe({
+    this.http.get<{ items: FineItem[]; totalCount: number }>(`/api/fines?page=${targetPage}&pageSize=${this.pageSize()}`).subscribe({
       next: (res) => {
         this.fines.set(res.items);
+        this.totalCount.set(res.totalCount ?? res.items.length);
         this.loading.set(false);
       },
       error: () => {

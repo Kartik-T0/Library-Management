@@ -18,9 +18,11 @@ public class BookConfiguration : IEntityTypeConfiguration<Book>
         builder.Property(b => b.Category).IsRequired().HasMaxLength(80);
         builder.Property(b => b.Description).HasMaxLength(2000);
         builder.Property(b => b.CoverImagePath).HasMaxLength(300);
+        builder.Property(b => b.IsDeleted).HasDefaultValue(false);
 
         builder.HasIndex(b => new { b.TenantId, b.Isbn }).IsUnique();
         builder.HasIndex(b => new { b.TenantId, b.Title });
         builder.HasIndex(b => new { b.TenantId, b.Author });
+        builder.HasIndex(b => new { b.TenantId, b.IsDeleted });
     }
 }

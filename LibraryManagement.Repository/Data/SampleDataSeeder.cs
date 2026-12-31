@@ -67,12 +67,29 @@ public static class SampleDataSeeder
             var memberUser = await db.Users.IgnoreQueryFilters()
                 .FirstOrDefaultAsync(u => u.TenantId == tenant.Id && u.NormalizedEmail == $"MEMBER@{tenant.Subdomain.ToUpperInvariant()}.ORG");
 
+            var existingMembershipIds = await db.Members.IgnoreQueryFilters()
+                .Where(m => m.TenantId == tenant.Id)
+                .Select(m => m.MembershipId)
+                .ToHashSetAsync();
+            var nextSampleMembershipNumber = 101;
+            var sampleMembershipIds = new string[3];
+            for (var i = 0; i < sampleMembershipIds.Length; i++)
+            {
+                string membershipId;
+                do
+                {
+                    membershipId = $"MEM-{nextSampleMembershipNumber++:D4}";
+                } while (!existingMembershipIds.Add(membershipId));
+
+                sampleMembershipIds[i] = membershipId;
+            }
+
             var members = new[]
             {
                 new Member
                 {
                     Id = Guid.NewGuid(), TenantId = tenant.Id, UserId = memberUser?.Id,
-                    MembershipId = "MEM-0101", FirstName = "Olivia", LastName = "Rhye",
+                    MembershipId = sampleMembershipIds[0], FirstName = "Olivia", LastName = "Rhye",
                     Email = $"member@{tenant.Subdomain}.org", Phone = "555-0141",
                     Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-5), ExpiresOnUtc = now.AddMonths(7),
                     CreatedAtUtc = now, UpdatedAtUtc = now
@@ -80,7 +97,7 @@ public static class SampleDataSeeder
                 new Member
                 {
                     Id = Guid.NewGuid(), TenantId = tenant.Id,
-                    MembershipId = "MEM-0102", FirstName = "Phoenix", LastName = "Baker",
+                    MembershipId = sampleMembershipIds[1], FirstName = "Phoenix", LastName = "Baker",
                     Email = $"phoenix@{tenant.Subdomain}.org", Phone = "555-0142",
                     Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-3), ExpiresOnUtc = now.AddMonths(9),
                     CreatedAtUtc = now, UpdatedAtUtc = now
@@ -88,7 +105,7 @@ public static class SampleDataSeeder
                 new Member
                 {
                     Id = Guid.NewGuid(), TenantId = tenant.Id,
-                    MembershipId = "MEM-0103", FirstName = "Lana", LastName = "Steiner",
+                    MembershipId = sampleMembershipIds[2], FirstName = "Lana", LastName = "Steiner",
                     Email = $"lana@{tenant.Subdomain}.org", Phone = "555-0143",
                     Status = MemberStatus.Active, JoinedOnUtc = now.AddMonths(-2), ExpiresOnUtc = now.AddMonths(10),
                     CreatedAtUtc = now, UpdatedAtUtc = now

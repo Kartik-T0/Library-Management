@@ -16,6 +16,8 @@ public class Book : ITenantOwned
     public string? CoverImagePath { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;
+    public bool IsDeleted { get; set; }
+    public DateTime? DeletedOnUtc { get; set; }
 
     public ICollection<BookCopy> Copies { get; set; } = new List<BookCopy>();
 }

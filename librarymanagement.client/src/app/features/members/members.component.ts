@@ -9,6 +9,7 @@ import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton.component';
 import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface MemberItem {
   id: string;
@@ -34,7 +35,7 @@ interface PagedMembers {
 @Component({
   selector: 'app-members',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -360,15 +361,13 @@ interface PagedMembers {
         </table>
         </div>
 
-        <div class="pager" *ngIf="!loading() && totalPages() > 1">
-          <span class="muted">
-            Showing page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} total)
-          </span>
-          <div class="pager-btns">
-            <button type="button" class="page-btn" [disabled]="page() <= 1" (click)="loadMembers(page() - 1)">Previous</button>
-            <button type="button" class="page-btn" [disabled]="page() >= totalPages()" (click)="loadMembers(page() + 1)">Next</button>
-          </div>
-        </div>
+        <app-pagination
+          *ngIf="!loading() && totalCount() > 0"
+          [page]="page()"
+          [pageSize]="pageSize()"
+          [totalCount]="totalCount()"
+          (pageChange)="loadMembers($event)"
+          (pageSizeChange)="onPageSizeChange($event)" />
 
         <ng-template #skel>
           <app-skeleton shape="table" [count]="5" [columns]="6"></app-skeleton>
@@ -645,8 +644,8 @@ export class MembersComponent implements OnInit {
   readonly showDeleted = signal(false);
   readonly totalCount = signal(0);
   readonly page = signal(1);
-  readonly pageSize = 20;
-  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize)));
+  readonly pageSize = signal(getSavedPageSize(10));
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
   readonly ownProfile = signal<MemberItem | null>(null);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
@@ -689,6 +688,11 @@ export class MembersComponent implements OnInit {
     this.loadMembers(1);
   }
 
+  onPageSizeChange(nextSize: number): void {
+    this.pageSize.set(nextSize);
+    this.loadMembers(1);
+  }
+
   loadMembers(page: number): void {
     const safePage = Math.max(1, page);
     this.page.set(safePage);
@@ -697,7 +701,7 @@ export class MembersComponent implements OnInit {
     const roleParam = this.roleFilter() ? `&role=${encodeURIComponent(this.roleFilter())}` : '';
     const deletedParam = this.showDeleted() ? '&includeDeleted=true' : '';
     this.http
-      .get<PagedMembers>(`/api/members?search=${encodeURIComponent(this.search)}&page=${safePage}&pageSize=${this.pageSize}${roleParam}${deletedParam}`)
+      .get<PagedMembers>(`/api/members?search=${encodeURIComponent(this.search)}&page=${safePage}&pageSize=${this.pageSize()}${roleParam}${deletedParam}`)
       .subscribe({
         next: (res) => {
           this.selfServiceOnly.set(false);

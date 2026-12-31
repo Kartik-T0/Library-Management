@@ -149,26 +149,46 @@ public static class UserSeeder
 
         if (usersWithoutMember.Count > 0)
         {
-            var seq = await db.Members.IgnoreQueryFilters().CountAsync() + 1;
             var now = DateTime.UtcNow;
-            foreach (var u in usersWithoutMember)
+            foreach (var tenantUsers in usersWithoutMember.GroupBy(u => u.TenantId))
             {
-                db.Members.Add(new Member
+                var existingMembershipIds = await db.Members
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .Where(m => m.TenantId == tenantUsers.Key)
+                    .Select(m => m.MembershipId)
+                    .ToListAsync();
+
+                var seq = 1;
+                foreach (var membershipId in existingMembershipIds)
                 {
-                    Id = Guid.NewGuid(),
-                    TenantId = u.TenantId,
-                    UserId = u.Id,
-                    MembershipId = $"MEM-{seq++:D4}",
-                    FirstName = string.IsNullOrWhiteSpace(u.FirstName) ? "Staff" : u.FirstName,
-                    LastName = string.IsNullOrWhiteSpace(u.LastName) ? "User" : u.LastName,
-                    Email = u.Email ?? string.Empty,
-                    Phone = string.Empty,
-                    Status = Core.Enums.MemberStatus.Active,
-                    JoinedOnUtc = now,
-                    ExpiresOnUtc = now.AddYears(5),
-                    CreatedAtUtc = now,
-                    UpdatedAtUtc = now
-                });
+                    if (membershipId.StartsWith("MEM-", StringComparison.OrdinalIgnoreCase)
+                        && int.TryParse(membershipId.AsSpan(4), out var number)
+                        && number >= seq)
+                    {
+                        seq = number + 1;
+                    }
+                }
+
+                foreach (var u in tenantUsers)
+                {
+                    db.Members.Add(new Member
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = u.TenantId,
+                        UserId = u.Id,
+                        MembershipId = $"MEM-{seq++:D4}",
+                        FirstName = string.IsNullOrWhiteSpace(u.FirstName) ? "Staff" : u.FirstName,
+                        LastName = string.IsNullOrWhiteSpace(u.LastName) ? "User" : u.LastName,
+                        Email = u.Email ?? string.Empty,
+                        Phone = string.Empty,
+                        Status = Core.Enums.MemberStatus.Active,
+                        JoinedOnUtc = now,
+                        ExpiresOnUtc = now.AddYears(5),
+                        CreatedAtUtc = now,
+                        UpdatedAtUtc = now
+                    });
+                }
             }
             await db.SaveChangesAsync();
         }

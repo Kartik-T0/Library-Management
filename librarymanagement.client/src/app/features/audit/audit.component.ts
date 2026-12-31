@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ThemeService } from '../../core/services/theme.service';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface AuditEntry {
   id: string;
@@ -44,7 +45,7 @@ interface PagedAuditResponse {
 @Component({
   selector: 'app-audit',
   standalone: true,
-  imports: [CommonModule, FormsModule, PillSelectComponent],
+  imports: [CommonModule, FormsModule, PillSelectComponent, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -226,15 +227,13 @@ interface PagedAuditResponse {
           </table>
         </div>
 
-        <div class="pager" *ngIf="totalCount() > 0">
-          <span class="t-sub">
-            Showing page {{ page() }} of {{ totalPages() }} ({{ totalCount() }} total)
-          </span>
-          <div class="pager-btns">
-            <button class="page-btn" type="button" [disabled]="page() <= 1" (click)="goPage(page() - 1)">Previous</button>
-            <button class="page-btn" type="button" [disabled]="page() >= totalPages()" (click)="goPage(page() + 1)">Next</button>
-          </div>
-        </div>
+        <app-pagination
+          *ngIf="!loading() && totalCount() > 0"
+          [page]="page()"
+          [pageSize]="pageSize()"
+          [totalCount]="totalCount()"
+          (pageChange)="goPage($event)"
+          (pageSizeChange)="onPageSizeChange($event)" />
       </section>
 
       <div class="modal-backdrop" *ngIf="selected()" (click)="selected.set(null)">
@@ -360,7 +359,7 @@ export class AuditComponent implements OnInit {
   readonly exporting = signal(false);
   readonly error = signal<string | null>(null);
   readonly page = signal(1);
-  readonly pageSize = 25;
+  readonly pageSize = signal(getSavedPageSize(10));
   readonly totalCount = signal(0);
   readonly selected = signal<AuditEntry | null>(null);
   readonly userOptions = signal<AuditUserOption[]>([]);
@@ -468,7 +467,7 @@ export class AuditComponent implements OnInit {
   }
 
   totalPages(): number {
-    return Math.max(1, Math.ceil(this.totalCount() / this.pageSize));
+    return Math.max(1, Math.ceil(this.totalCount() / this.pageSize()));
   }
 
   applyFilters(): void {
@@ -484,6 +483,12 @@ export class AuditComponent implements OnInit {
     this.startMonthIdx = 0;
     this.endMonthIdx = 11;
     this.rangeActive = false;
+    this.page.set(1);
+    this.load();
+  }
+
+  onPageSizeChange(nextSize: number): void {
+    this.pageSize.set(nextSize);
     this.page.set(1);
     this.load();
   }
@@ -565,7 +570,7 @@ export class AuditComponent implements OnInit {
         .set('to', this.months[this.endMonthIdx].toDate);
     }
     if (includePaging) {
-      params = params.set('page', String(this.page())).set('pageSize', String(this.pageSize));
+      params = params.set('page', String(this.page())).set('pageSize', String(this.pageSize()));
     }
     return params;
   }

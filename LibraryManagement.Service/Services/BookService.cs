@@ -4,6 +4,7 @@ using LibraryManagement.Core.Interfaces;
 using LibraryManagement.Repository.Data;
 using LibraryManagement.Service.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace LibraryManagement.Service.Services;
@@ -11,7 +12,8 @@ namespace LibraryManagement.Service.Services;
 public class BookService(
     LibraryDbContext db,
     ITenantContext tenantContext,
-    IFileStorage fileStorage) : IBookService
+    IFileStorage fileStorage,
+    ILogger<BookService> logger) : IBookService
 {
     private const long MaxCoverBytes = 2 * 1024 * 1024;
 
@@ -82,7 +84,7 @@ public class BookService(
 
     public async Task<ServiceResult<bool>> DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id, ct);
+        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
         if (book is null)
         {
             return ServiceResult<bool>.Fail("Book not found.", 404);
@@ -91,29 +93,28 @@ public class BookService(
         var hasActiveLoan = await db.Loans.AnyAsync(l => l.BookCopy.BookId == id && l.ReturnedOnUtc == null, ct);
         if (hasActiveLoan)
         {
-            return ServiceResult<bool>.Fail("Cannot delete a book that currently has copies on loan.", 409);
+            return ServiceResult<bool>.Fail("Cannot delete a book that currently has copies on loan. Return them first.", 409);
         }
 
-        if (!string.IsNullOrEmpty(book.CoverImagePath))
+        var hasActiveHold = await db.Holds.AnyAsync(
+            h => h.BookId == id && (h.Status == HoldStatus.Waiting || h.Status == HoldStatus.ReadyForPickup), ct);
+        if (hasActiveHold)
         {
-            fileStorage.Delete(book.CoverImagePath);
+            return ServiceResult<bool>.Fail("Cannot delete a book that has active holds. Cancel the holds first.", 409);
         }
 
-        db.Books.Remove(book);
-        try
-        {
-            await db.SaveChangesAsync(ct);
-            return ServiceResult<bool>.Ok(true);
-        }
-        catch (DbUpdateException)
-        {
-            return ServiceResult<bool>.Fail("Cannot delete this book because it has borrowing or hold history.", 409);
-        }
+        // Soft-delete the book so historical loans, holds, and fines remain intact.
+        book.IsDeleted = true;
+        book.DeletedOnUtc = DateTime.UtcNow;
+        book.UpdatedAtUtc = DateTime.UtcNow;
+
+        await db.SaveChangesAsync(ct);
+        return ServiceResult<bool>.Ok(true);
     }
 
     public async Task<ServiceResult<BookResponse>> UpdateAsync(Guid id, UpdateBookRequest request, CancellationToken ct = default)
     {
-        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id, ct);
+        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == id && !b.IsDeleted, ct);
         if (book is null)
         {
             return ServiceResult<BookResponse>.Fail("Book not found.", 404);
@@ -203,7 +204,7 @@ public class BookService(
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
-        var query = db.Books.AsNoTracking();
+        var query = db.Books.AsNoTracking().Where(b => !b.IsDeleted);
 
         if (!string.IsNullOrWhiteSpace(category))
         {
@@ -251,7 +252,7 @@ public class BookService(
             return ServiceResult<BookCopyResponse>.Fail("Tenant context is missing.", 400);
         }
 
-        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId, ct);
+        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId && !b.IsDeleted, ct);
         if (!bookExists)
         {
             return ServiceResult<BookCopyResponse>.Fail("Book not found.", 404);
@@ -314,7 +315,7 @@ public class BookService(
 
     public async Task<ServiceResult<IReadOnlyList<BookCopyResponse>>> GetCopiesAsync(Guid bookId, CancellationToken ct = default)
     {
-        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId, ct);
+        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId && !b.IsDeleted, ct);
         if (!bookExists)
         {
             return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Book not found.", 404);
@@ -345,7 +346,7 @@ public class BookService(
             return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Count must be between 1 and 100.", 400);
         }
 
-        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId, ct);
+        var bookExists = await db.Books.AnyAsync(b => b.Id == bookId && !b.IsDeleted, ct);
         if (!bookExists)
         {
             return ServiceResult<IReadOnlyList<BookCopyResponse>>.Fail("Book not found.", 404);
@@ -441,7 +442,7 @@ public class BookService(
             return ServiceResult<BookResponse>.Fail("Only JPG and PNG images are allowed.", 400);
         }
 
-        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == bookId, ct);
+        var book = await db.Books.FirstOrDefaultAsync(b => b.Id == bookId && !b.IsDeleted, ct);
         if (book is null)
         {
             return ServiceResult<BookResponse>.Fail("Book not found.", 404);
@@ -466,7 +467,7 @@ public class BookService(
             return ServiceResult<(string, string)>.Fail("Tenant context is missing.", 400);
         }
 
-        var book = await db.Books.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookId, ct);
+        var book = await db.Books.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookId && !b.IsDeleted, ct);
         if (book is null || string.IsNullOrEmpty(book.CoverImagePath))
         {
             return ServiceResult<(string, string)>.Fail("Cover not found.", 404);

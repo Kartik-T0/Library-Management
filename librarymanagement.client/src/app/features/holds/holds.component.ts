@@ -2,6 +2,7 @@ import { Component, OnInit, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
+import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { HoldButtonComponent } from '../../shared/ui/hold-button.component';
@@ -9,6 +10,7 @@ import { MagneticDirective } from '../../shared/ui/magnetic.directive';
 import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-select.component';
 import { SkeletonComponent } from '../../shared/ui/skeleton.component';
 import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface HoldItem {
   id: string;
@@ -29,6 +31,8 @@ interface BookOption {
   author: string;
   isbn: string;
   category: string;
+  availableCopies?: number;
+  totalCopies?: number;
 }
 
 interface MemberOption {
@@ -42,7 +46,7 @@ interface MemberOption {
 @Component({
   selector: 'app-holds',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -162,7 +166,7 @@ interface MemberOption {
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let b of filteredBooks()">
+            <tr *ngFor="let b of pagedBooks()">
               <td data-label="Title" class="title">{{ b.title }}</td>
               <td data-label="Author">{{ b.author }}</td>
               <td data-label="ISBN" class="mono">{{ b.isbn }}</td>
@@ -173,6 +177,13 @@ interface MemberOption {
             </tr>
           </tbody>
         </table>
+        <app-pagination
+          *ngIf="filteredBooks().length > 0"
+          [page]="booksPage()"
+          [pageSize]="booksPageSize()"
+          [totalCount]="filteredBooks().length"
+          (pageChange)="booksPage.set($event)"
+          (pageSizeChange)="onBooksPageSizeChange($event)" />
       </div>
     </div>
   `,
@@ -227,6 +238,12 @@ export class HoldsComponent implements OnInit {
   readonly placingHold = signal(false);
   readonly showPlace = signal(false);
   readonly holds = signal<HoldItem[]>([]);
+  readonly booksPage = signal(1);
+  readonly booksPageSize = signal(getSavedPageSize(10));
+  readonly pagedBooks = computed(() => {
+    const start = (this.booksPage() - 1) * this.booksPageSize();
+    return this.filteredBooks().slice(start, start + this.booksPageSize());
+  });
   readonly books = signal<BookOption[]>([]);
   readonly members = signal<MemberOption[]>([]);
   readonly error = signal<string | null>(null);
@@ -303,6 +320,11 @@ export class HoldsComponent implements OnInit {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  onBooksPageSizeChange(nextSize: number): void {
+    this.booksPageSize.set(nextSize);
+    this.booksPage.set(1);
+  }
+
   loadHolds(): void {
     this.loading.set(true);
     this.http.get<{ items: HoldItem[] }>('/api/holds?page=1&pageSize=50').subscribe({
@@ -319,7 +341,24 @@ export class HoldsComponent implements OnInit {
 
   loadCatalogBooks(): void {
     this.http.get<{ items: BookOption[] }>('/api/books?page=1&pageSize=100').subscribe({
-      next: (res) => this.books.set(res.items),
+      next: (res) => {
+        if (res.items.length === 0) {
+          this.books.set([]);
+          return;
+        }
+        forkJoin(
+          res.items.map((b) => this.http.get<BookOption>(`/api/books/${b.id}`))
+        ).subscribe({
+          next: (details) => {
+            // Only show books that are currently borrowed (all copies out, 0 available)
+            const holdable = details.filter(
+              (b) => (b.totalCopies ?? 0) > 0 && (b.availableCopies ?? 0) === 0
+            );
+            this.books.set(holdable);
+          },
+          error: () => {}
+        });
+      },
       error: () => {}
     });
   }

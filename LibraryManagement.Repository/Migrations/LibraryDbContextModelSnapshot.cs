@@ -217,10 +217,18 @@ namespace LibraryManagement.Repository.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<DateTime?>("DeletedOnUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("Isbn")
                         .IsRequired()
@@ -249,6 +257,8 @@ namespace LibraryManagement.Repository.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("TenantId", "Author");
+
+                    b.HasIndex("TenantId", "IsDeleted");
 
                     b.HasIndex("TenantId", "Isbn")
                         .IsUnique();

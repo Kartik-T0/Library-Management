@@ -8,6 +8,7 @@ import { PillSelectComponent, PillSelectOption } from '../../shared/ui/pill-sele
 import { ThemeService } from '../../core/services/theme.service';
 import { SkeletonComponent } from '../../shared/ui/skeleton.component';
 import { LoadingButtonDirective } from '../../shared/ui/loading-button.directive';
+import { PaginationComponent, getSavedPageSize } from '../../shared/ui/pagination.component';
 
 interface LoanItem {
   id: string;
@@ -34,7 +35,7 @@ interface PagedLoans {
 @Component({
   selector: 'app-circulation',
   standalone: true,
-  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective],
+  imports: [CommonModule, FormsModule, HoldButtonComponent, MagneticDirective, PillSelectComponent, SkeletonComponent, LoadingButtonDirective, PaginationComponent],
   template: `
     <div class="page">
       <div class="page-header">
@@ -83,7 +84,7 @@ interface PagedLoans {
               [searchable]="true"
               [searchPlaceholder]="themeService.t('Search title, author, or ISBN...', 'शीर्षक या ISBN खोजें...')"
               ariaLabel="Select book" />
-            <div class="sub" style="margin-top:2px; padding-left:4px;" *ngIf="selectedCopyHint()">{{ selectedCopyHint() }}</div>
+            <div class="sub" style="margin-top:4px; padding-left:4px;" [style.color]="noAvailableCopies() ? '#f87171' : ''" *ngIf="selectedCopyHint()">{{ selectedCopyHint() }}</div>
           </div>
 
           <label class="form-field">
@@ -94,10 +95,22 @@ interface PagedLoans {
             <input type="number" min="1" max="365" [(ngModel)]="issueForm.loanDays" name="loanDays" required />
           </label>
         </div>
-        <button type="submit" class="save-btn" [appLoading]="issuingLoan()" [disabled]="!issueForm.memberId || !issueForm.bookCopyId || !issueForm.loanDays || issueForm.loanDays < 1">Confirm borrow</button>
+        <button type="submit" class="save-btn" [disabled]="!issueForm.memberId || !issueForm.bookCopyId || noAvailableCopies() || !issueForm.loanDays || issueForm.loanDays < 1 || issuingLoan()">{{ issuingLoan() ? 'Borrowing...' : 'Confirm borrow' }}</button>
       </form>
 
       <div class="card">
+        <div class="toolbar">
+          <input
+            type="search"
+            class="search-input"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="searchQuery.set($event)"
+            [placeholder]="themeService.t('Search book title or borrower...', 'पुस्तक का नाम या उधारकर्ता खोजें...')" />
+          <button type="button" class="mini-btn sort-btn" (click)="toggleSortOrder()">
+            {{ sortOrder() === 'desc' ? themeService.t('Date: Newest first ↓', 'तिथि: नवीनतम पहले ↓') : themeService.t('Date: Oldest first ↑', 'तिथि: सबसे पुराना पहले ↑') }}
+          </button>
+        </div>
+
         <div class="tabs">
           <span
             class="gliding-pill"
@@ -124,7 +137,7 @@ interface PagedLoans {
             </tr>
           </thead>
           <tbody>
-            <tr *ngFor="let l of loans()" class="clickable-row" (click)="selectedLoan.set(l)">
+            <tr *ngFor="let l of filteredLoans()" class="clickable-row" (click)="selectedLoan.set(l)">
               <td data-label="Book">
                 <div>
                   <div class="title">{{ l.bookTitle }}</div>
@@ -156,6 +169,14 @@ interface PagedLoans {
           </tbody>
           </table>
         </div>
+
+        <app-pagination
+          *ngIf="!loading() && totalCount() > 0"
+          [page]="page()"
+          [pageSize]="pageSize()"
+          [totalCount]="totalCount()"
+          (pageChange)="onPageChange($event)"
+          (pageSizeChange)="onPageSizeChange($event)" />
 
         <ng-template #skel>
           <app-skeleton shape="table" [count]="5" [columns]="7"></app-skeleton>
@@ -255,7 +276,8 @@ interface PagedLoans {
     }
     .card { background: #FFFFFF; border: 1px solid #ECEAE4; border-radius: 14px; padding: 20px 22px; margin-bottom: 18px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 16px; }
-    .save-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .save-btn:disabled,
+    .save-btn:disabled:hover { opacity: 0.4 !important; background: #4a5551 !important; color: rgba(255, 255, 255, 0.6) !important; cursor: not-allowed !important; box-shadow: none !important; transform: none !important; filter: none !important; }
     label, .form-field { display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; font-weight: 600; color: var(--text-primary, #3A3934); min-width: 0; }
     .field-label { padding-left: 4px; }
     input { border: 1px solid #E2DFD7; border-radius: 9px; padding: 8px 10px; font-size: 13.5px; outline: none; }
@@ -307,6 +329,9 @@ interface PagedLoans {
     .detail-label { font-size: 11.5px; color: var(--text-muted, #78766E); font-weight: 600; }
     .detail-value { font-size: 13.5px; font-weight: 600; color: var(--text-primary, #161614); }
     .fine-text { color: #B42318; }
+    .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .search-input { flex: 1; min-width: 220px; }
+    .sort-btn { white-space: nowrap; }
     @media (max-width: 720px) {
       .tabs { display: flex; width: 100%; box-sizing: border-box; justify-content: space-between; }
       .tabs button { flex: 1; padding: 6px 6px; font-size: 12px; white-space: nowrap; text-align: center; }
@@ -331,6 +356,26 @@ export class CirculationComponent implements OnInit, AfterViewInit {
   readonly pillLeft = signal(0);
   readonly pillWidth = signal(92);
   readonly loans = signal<LoanItem[]>([]);
+  readonly page = signal(1);
+  readonly pageSize = signal(getSavedPageSize(10));
+  readonly totalCount = signal(0);
+  readonly searchQuery = signal('');
+  readonly sortOrder = signal<'desc' | 'asc'>('desc');
+  readonly filteredLoans = computed(() => {
+    const q = this.searchQuery().trim().toLowerCase();
+    const order = this.sortOrder();
+    const list = q
+      ? this.loans().filter((l) =>
+          l.bookTitle.toLowerCase().includes(q) ||
+          l.memberName.toLowerCase().includes(q)
+        )
+      : [...this.loans()];
+    return list.sort((a, b) => {
+      const da = new Date(a.issuedOnUtc).getTime();
+      const db = new Date(b.issuedOnUtc).getTime();
+      return order === 'desc' ? db - da : da - db;
+    });
+  });
   readonly selectedLoan = signal<LoanItem | null>(null);
   readonly error = signal<string | null>(null);
   readonly info = signal<string | null>(null);
@@ -338,6 +383,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
   readonly members = signal<{ id: string; membershipId: string; firstName: string; lastName: string; email: string }[]>([]);
   readonly books = signal<{ id: string; title: string; author: string; isbn: string }[]>([]);
   readonly selectedCopyHint = signal<string | null>(null);
+  readonly noAvailableCopies = signal(false);
   selectedBookId = '';
 
   readonly memberSelectOptions = computed<PillSelectOption[]>(() =>
@@ -390,6 +436,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
   onBookSelect(bookId: string): void {
     this.selectedBookId = bookId;
     this.issueForm.bookCopyId = '';
+    this.noAvailableCopies.set(false);
     if (!bookId) {
       this.selectedCopyHint.set(null);
       return;
@@ -401,12 +448,17 @@ export class CirculationComponent implements OnInit, AfterViewInit {
         const avail = copies.find((c) => c.status === 'Available');
         if (avail) {
           this.issueForm.bookCopyId = avail.id;
+          this.noAvailableCopies.set(false);
           this.selectedCopyHint.set(`Selected available copy: ${avail.barcode}`);
         } else {
-          this.selectedCopyHint.set('No available copies for this book.');
+          this.noAvailableCopies.set(true);
+          this.selectedCopyHint.set(this.themeService.t('This book is already borrowed (no available copies).', 'यह पुस्तक पहले से उधार ली गई है (कोई प्रति उपलब्ध नहीं है)।'));
         }
       },
-      error: () => this.selectedCopyHint.set('Could not load copies for this book.')
+      error: () => {
+        this.noAvailableCopies.set(true);
+        this.selectedCopyHint.set('Could not load copies for this book.');
+      }
     });
   }
 
@@ -414,10 +466,26 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     setTimeout(() => this.updatePillPosition(), 0);
   }
 
+  toggleSortOrder(): void {
+    this.sortOrder.set(this.sortOrder() === 'desc' ? 'asc' : 'desc');
+  }
+
   setTab(next: 'all' | 'open' | 'overdue' | 'returned'): void {
     this.tab.set(next);
+    this.page.set(1);
     this.updatePillPosition();
-    this.loadLoans(false);
+    this.loadLoans(false, 1);
+  }
+
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.loadLoans(false, nextPage);
+  }
+
+  onPageSizeChange(nextSize: number): void {
+    this.pageSize.set(nextSize);
+    this.page.set(1);
+    this.loadLoans(false, 1);
   }
 
   @HostListener('window:resize')
@@ -434,7 +502,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     }
   }
 
-  loadLoans(initial = false): void {
+  loadLoans(initial = false, targetPage = this.page()): void {
     if (initial) {
       this.loading.set(true);
     } else {
@@ -442,17 +510,19 @@ export class CirculationComponent implements OnInit, AfterViewInit {
     }
     this.error.set(null);
     const t = this.tab();
+    const ps = this.pageSize();
     const url = t === 'overdue'
-      ? '/api/loans/overdue?page=1&pageSize=30'
+      ? `/api/loans/overdue?page=${targetPage}&pageSize=${ps}`
       : t === 'open'
-        ? '/api/loans?status=Open&page=1&pageSize=30'
+        ? `/api/loans?status=Open&page=${targetPage}&pageSize=${ps}`
         : t === 'returned'
-          ? '/api/loans?status=Returned&page=1&pageSize=30'
-          : '/api/loans?page=1&pageSize=30';
+          ? `/api/loans?status=Returned&page=${targetPage}&pageSize=${ps}`
+          : `/api/loans?page=${targetPage}&pageSize=${ps}`;
 
     this.http.get<PagedLoans>(url).subscribe({
       next: (res) => {
         this.loans.set(res.items);
+        this.totalCount.set(res.totalCount);
         this.loading.set(false);
         this.refreshing.set(false);
       },
@@ -465,6 +535,7 @@ export class CirculationComponent implements OnInit, AfterViewInit {
   }
 
   issueLoan(): void {
+    if (!this.issueForm.bookCopyId || this.noAvailableCopies()) return;
     this.error.set(null);
     this.info.set(null);
     this.issuingLoan.set(true);
