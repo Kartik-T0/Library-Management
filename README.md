@@ -1,9 +1,8 @@
-
 # Library Management System
 
-A full-stack, multi-tenant library management application for managing catalog inventory, library members, loans, holds, fines, announcements, and member accounts.
+A full-stack, multi-tenant library management application for managing catalog inventory, library members, borrows, holds, fines, reports, audit logs, and announcements.
 
-The repository contains an Angular 21 client and an ASP.NET Core 10 API backed by PostgreSQL. The application supports tenant-specific URLs and an `X-Tenant` header, per-tenant data isolation, JWT authentication, refresh tokens, role-based permissions, and local book-cover storage.
+The repository contains an Angular 21 client and an ASP.NET Core 10 API backed by PostgreSQL. The application supports subdomain and `X-Tenant` workspace resolution, per-tenant data isolation, JWT authentication with rotating refresh tokens, role-based permissions, hash-chained audit logging, and authenticated local book-cover storage.
 
 ## Table of Contents
 
@@ -29,54 +28,55 @@ The repository contains an Angular 21 client and an ASP.NET Core 10 API backed b
 
 ### Catalog and inventory
 
-- Create and edit books with ISBN, author, publisher, category, publication year, and description.
-- Manage individual physical copies with barcodes, locations, and copy status.
-- Upload and serve book-cover images.
-- Search and browse the tenant catalog.
+- Create and edit books with title, author, ISBN, publisher, category, publication year, and description.
+- Fetch book metadata and covers by ISBN (10 or 13 digits) during book creation.
+- Generate physical copies in batches with automatic tenant-prefixed barcodes and searchable shelf presets (`Shelf A` through `Shelf D`).
+- Select individual copies or use **Select all** to delete available copies in bulk; copies with historical borrow records are marked `Withdrawn` to preserve loan history while active borrowed or held copies are protected from deletion.
+- Upload and serve JPG/PNG book covers (up to 2 MB) over authenticated API requests.
+- Soft-delete books (`IsDeleted`, `DeletedOnUtc`) so historical borrows, holds, and fines remain intact.
 
-### Circulation
+### Circulation (Borrows and returns)
 
-- Issue and return loans.
-- Renew loans according to configurable policy rules.
-- View open, overdue, and member-specific loans.
-- Configure loan periods, renewal limits, grace periods, weekend handling, and item limits.
+- Issue, renew, and return borrows according to tenant circulation policy rules.
+- Filter, search, sort, and paginate active, overdue, and returned borrows.
+- Configure default borrow duration, renewal limits, grace periods, weekend handling, and per-member item limits.
 
 ### Members
 
-- Create, update, search, and deactivate member profiles.
-- Link member records to application users.
-- Track membership status and expiration.
-- Support tenant-specific member access.
+- Create, edit, search, filter, and paginate member profiles.
+- Link member profiles to login accounts automatically or on creation.
+- Soft-delete inactive accounts and permanently delete eligible profiles (including member self-service profile updates and deletion).
+- Inspect per-member borrow and fine history.
 
-### Holds
+### Holds and reservations
 
-- Place and cancel holds.
-- View active holds and holds for a book.
-- Automatically expire uncollected holds through a background service.
-- Configure maximum active holds and pickup windows.
+- Filter hold selection strictly to books whose copies are all currently borrowed (`availableCopies === 0`).
+- Place and cancel holds for members or via member self-service, with queue position tracking.
+- Automatically assign returned copies to the next waiting hold and expire uncollected pickup holds via `HoldExpiryBackgroundService`.
 
 ### Fines
 
-- Record lost-item and damaged-item fines.
-- Record fine payments and waive fines.
-- View member fines and tenant-wide fines.
-- Configure daily overdue rates, maximum fines, currency, and borrowing thresholds.
+- Calculate overdue fines automatically and record manual lost-item or damaged-item fines.
+- Record partial or full fine payments and waive fines with reasons.
+- Configure daily overdue rates, per-item fine caps, currency, and borrowing block thresholds.
 
-### Member portal
+### Reports and audit log
 
-- Show borrowing summaries, borrow history, notices, and announcements.
-- Request renewals and review renewal requests.
-- Update member profile information.
-- Verify profile changes with OTP flow support.
+- View operational reports covering monthly borrows, most-borrowed books, overdue items by member, monthly fines collected, and new member registrations.
+- Track entity changes in an append-only, SHA-256 hash-chained audit log (`AuditSaveChangesInterceptor`) with field-level `before`/`after` JSON diffs and filterable inspection.
+
+### Member portal and workspace UI
+
+- View member borrowing summaries, borrow history, notices, and announcements; submit renewal requests; create and delete staff announcements.
+- Switch between light and dark workspace themes and toggle English/Hindi (`en`/`hi`) labels.
+- Use press-and-hold confirmation buttons for destructive actions (cancelling holds, returning borrows, deleting copies, books, or members) and persistent page-size preferences across tables.
 
 ### Administration and security
 
-- ASP.NET Core Identity users and roles.
-- JWT access tokens and rotating refresh tokens.
-- Password reset (partial: token generation works; email delivery is not implemented and tokens are logged in Development) and account lockout support.
-- Permission claims for tenant, catalog, member, loan, fine, hold, and announcement operations.
-- Tenant resolution by subdomain or `X-Tenant` header.
-- EF Core tenant query filters and write protection.
+- ASP.NET Core Identity users and roles scoped per tenant.
+- JWT access tokens, rotating refresh tokens, password change, and development password-reset token logging.
+- Fine-grained permission claims across catalog, members, borrows, holds, fines, reports, audit logs, announcements, and tenant settings.
+- Tenant resolution by subdomain or `X-Tenant` header (Development fallback), enforced by EF Core global query filters and `SaveChanges` tenant write checks.
 
 ## Architecture
 
@@ -89,14 +89,14 @@ Angular 21 SPA
   |
   | /api/* and /health, with X-Tenant and Bearer headers
   v
-ASP.NET Core API
+ASP.NET Core 10 API
   |
   | Controllers -> Services -> Repositories / EF Core
   v
 PostgreSQL
 ```
 
-The application follows a layered .NET structure:
+The backend follows a layered .NET structure:
 
 ```text
 LibraryManagement.Server
@@ -111,9 +111,9 @@ LibraryManagement.Repository
 LibraryManagement.Core
 ```
 
-- **Server:** HTTP controllers, middleware, dependency injection, authentication, and background jobs.
-- **Service:** Business rules and application operations.
-- **Repository:** EF Core DbContext, entity configurations, migrations, seeders, and local file storage.
+- **Server:** HTTP controllers, tenant resolution middleware, dependency injection, authentication, and background jobs.
+- **Service:** Business rules, validation, ISBN lookup, reporting, audit queries, and policy enforcement.
+- **Repository:** EF Core `LibraryDbContext`, entity configurations, audit interceptor, migrations, seeders, and local file storage.
 - **Core:** Domain entities, enums, interfaces, tenant contracts, roles, and permissions.
 
 ## Technology Stack
@@ -121,36 +121,38 @@ LibraryManagement.Core
 | Area | Technology |
 | --- | --- |
 | Frontend | Angular 21, TypeScript 5.9, RxJS 7.8 |
-| Backend | ASP.NET Core 10, C#, Minimal/Controller API |
+| Backend | ASP.NET Core 10, C# Controllers API |
 | Database | PostgreSQL, Entity Framework Core 10 |
-| Authentication | ASP.NET Core Identity, JWT Bearer, refresh tokens |
-| Logging | Serilog |
+| Authentication | ASP.NET Core Identity, JWT Bearer, rotating refresh tokens |
+| Logging & Audit | Serilog, EF Core `SaveChanges` hash-chained audit interceptor |
 | API documentation | OpenAPI in Development |
-| Testing | xUnit, EF Core InMemory, Coverlet |
-| Frontend tooling | Angular CLI, npm, Vitest |
+| Testing | xUnit, EF Core InMemory, Coverlet, Vitest |
+| Deployment | GitHub Actions (Azure App Service API), Vercel (Angular SPA) |
 
 ## Repository Structure
 
 ```text
 .
+|-- .github/workflows/                 # CI/CD workflows (Azure App Service deploy)
+|-- docs/                              # Domain rule specifications (audit, circulation, fines, holds, portal, reports)
 |-- LibraryManagement.Server/          # ASP.NET Core API host
-|   |-- Controllers/                  # HTTP endpoints
-|   |-- BackgroundJobs/               # Hold expiration job
-|   |-- Middleware/                   # Tenant resolution middleware
+|   |-- Controllers/                   # HTTP endpoints
+|   |-- BackgroundJobs/                # Hold expiration background service
+|   |-- Middleware/                    # Tenant resolution middleware
 |   |-- appsettings.json
 |   |-- appsettings.Development.json
 |   `-- Program.cs
-|-- LibraryManagement.Core/           # Entities, enums, interfaces, security
-|-- LibraryManagement.Repository/     # EF Core, migrations, seeders, storage
-|-- LibraryManagement.Service/        # Application and policy services
-|-- LibraryManagement.Tests/          # .NET unit and isolation tests
-|-- librarymanagement.client/          # Angular application
+|-- LibraryManagement.Core/            # Entities, enums, interfaces, security constants
+|-- LibraryManagement.Repository/      # EF Core DbContext, auditing, migrations, seeders, storage
+|-- LibraryManagement.Service/         # Application, reporting, audit, and policy services
+|-- LibraryManagement.Tests/           # .NET tenant isolation and audit log tests
+|-- librarymanagement.client/          # Angular 21 application
 |   `-- src/app/
-|       |-- core/                     # Guards, interceptors, services
-|       |-- features/                 # Feature pages
-|       |-- layout/                   # Shell, sidebar, top bar
-|       `-- shared/                   # Shared UI components
-|-- LibraryManagement.slnx            # Solution entry point
+|       |-- core/                      # Permission guards, auth/tenant interceptors, services
+|       |-- features/                  # Overview, catalog, members, circulation, holds, fines, reports, audit, settings, auth
+|       |-- layout/                    # Tenant shell, sidebar, top bar
+|       `-- shared/                    # Pill select, hold-to-confirm button, pagination, skeleton, directives
+|-- LibraryManagement.slnx             # Solution entry point
 `-- README.md
 ```
 
@@ -166,9 +168,9 @@ Install the following:
 Optional:
 
 - Visual Studio 2022 (or newer), or VS Code with C# and Angular extensions
-- `dotnet-ef` for applying migrations
+- `dotnet-ef` for managing EF Core migrations
 
-Install the EF Core CLI if it is not already available:
+Install the EF Core CLI if it is not already installed:
 
 ```powershell
 dotnet tool install --global dotnet-ef
@@ -178,15 +180,13 @@ dotnet tool install --global dotnet-ef
 
 ### 1. Create the PostgreSQL database
 
-Create a database named `librarymanagement` and make sure PostgreSQL is running on port `5432`.
-
-Example with `psql`:
+Create a database named `librarymanagement` and verify PostgreSQL is listening on port `5432`:
 
 ```sql
 CREATE DATABASE librarymanagement;
 ```
 
-The default development connection string uses:
+Default development connection defaults:
 
 - Host: `localhost`
 - Port: `5432`
@@ -195,13 +195,13 @@ The default development connection string uses:
 
 ### 2. Configure the database password
 
-Store the password as a .NET user secret so it is not committed to source control:
+Store the password as a .NET user secret so it stays out of source control:
 
 ```powershell
 dotnet user-secrets set "Database:Password" "<POSTGRES_PASSWORD>" --project LibraryManagement.Server
 ```
 
-Alternatively, configure the complete connection string through an environment variable:
+Or provide the full connection string via an environment variable:
 
 ```powershell
 $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=librarymanagement;Username=postgres;Password=<POSTGRES_PASSWORD>"
@@ -209,13 +209,13 @@ $env:ConnectionStrings__DefaultConnection = "Host=localhost;Port=5432;Database=l
 
 ### 3. Configure the JWT signing key
 
-The JWT signing key is required for authentication to start. Use a long, random value in Development and a managed secret in production.
+Set a signing key of 32 or more characters before starting the API:
 
 ```powershell
 dotnet user-secrets set "Jwt:SigningKey" "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>" --project LibraryManagement.Server
 ```
 
-If user secrets are not available, set an environment variable:
+Or use an environment variable:
 
 ```powershell
 $env:Jwt__SigningKey = "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>"
@@ -223,31 +223,29 @@ $env:Jwt__SigningKey = "<A-SECURE-RANDOM-SIGNING-KEY-OF-32-OR-MORE-CHARACTERS>"
 
 ### 4. Apply migrations
 
-Pending EF Core migrations are applied automatically when the API starts (`Database.MigrateAsync()`). You can also apply them manually from the repository root:
+Pending EF Core migrations run automatically when the API starts (`Database.MigrateAsync()`). You can also apply them manually from the repository root:
 
 ```powershell
 dotnet ef database update --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
-If the database is new, the Development startup process also seeds:
+In Development, startup seeding creates:
 
-- Tenants
-- Identity roles
-- Demo users
-- Demo members
-- Sample books and copy records
-- Example loans, holds, and catalog data
+- Sample library tenants (`central` and `riverside`)
+- Identity roles and permission claims
+- Demo staff and member accounts
+- Sample books, physical copies, borrows, and holds
 
 ### 5. Restore and run
 
-Restore and build the solution:
+Restore and build the .NET solution:
 
 ```powershell
 dotnet restore LibraryManagement.slnx
 dotnet build LibraryManagement.slnx
 ```
 
-Restore Angular dependencies:
+Install Angular dependencies:
 
 ```powershell
 cd librarymanagement.client
@@ -255,32 +253,33 @@ npm install
 cd ..
 ```
 
-Start the API:
+Start the API (ensure `LibraryManagement.Server/wwwroot` exists if running outside Visual Studio prior to a client publish):
 
 ```powershell
-dotnet run --project LibraryManagement.Server
+New-Item -ItemType Directory -Force -Path LibraryManagement.Server/wwwroot | Out-Null
+dotnet run --project LibraryManagement.Server --launch-profile https
 ```
 
-In a second terminal, start the Angular app:
+In a second terminal, start the Angular dev server:
 
 ```powershell
 cd librarymanagement.client
 npm start
 ```
 
-Open:
+Local URLs:
 
-- Angular: `https://localhost:52403`
-- API over HTTP: `http://localhost:5145`
-- API over HTTPS: `https://localhost:7090`
-- Health: `https://localhost:7090/health`
-- OpenAPI: `https://localhost:7090/openapi/v1.json`
+- Angular client: `https://localhost:52403`
+- API (HTTPS): `https://localhost:7090`
+- API (HTTP): `http://localhost:5145`
+- Health check: `https://localhost:7090/health`
+- OpenAPI spec (Development): `https://localhost:7090/openapi/v1.json`
 
 ## Database Setup
 
-The database uses EF Core migrations stored in `LibraryManagement.Repository/Migrations`.
+EF Core migrations live in `LibraryManagement.Repository/Migrations`.
 
-Create a migration after changing domain entities or EF configurations:
+Add a new migration after changing entities or EF configurations:
 
 ```powershell
 dotnet ef migrations add <MigrationName> --project LibraryManagement.Repository --startup-project LibraryManagement.Server
@@ -292,37 +291,35 @@ Apply pending migrations:
 dotnet ef database update --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
-Remove the most recent unapplied migration:
+Remove the latest unapplied migration:
 
 ```powershell
 dotnet ef migrations remove --project LibraryManagement.Repository --startup-project LibraryManagement.Server
 ```
 
-The API automatically applies pending relational migrations during startup (`Database.MigrateAsync()`), before any Development seeding runs.
-
 ## Configuration
 
 ### Application settings
 
-`appsettings.json` contains tenant-independent identity and policy defaults:
+`appsettings.json` defines default identity and circulation policy values:
 
 | Setting | Purpose | Default |
 | --- | --- | --- |
 | `Jwt:Issuer` | JWT issuer | `LibraryManagement` |
 | `Jwt:Audience` | JWT audience | `LibraryManagementClient` |
-| `Jwt:SigningKey` | Symmetric JWT signing key | User secret/environment variable required |
+| `Jwt:SigningKey` | Symmetric JWT signing key | User secret or environment variable required |
 | `Jwt:AccessTokenMinutes` | Access-token lifetime | `15` |
 | `Jwt:RefreshTokenDays` | Refresh-token lifetime | `7` |
-| `LoanPolicy:LoanPeriodDays` | Standard loan duration | `14` |
-| `LoanPolicy:MaxItemsPerMember` | Maximum open items | `5` |
-| `LoanPolicy:MaxRenewals` | Maximum renewals | `2` |
-| `HoldPolicy:MaxActiveHoldsPerMember` | Maximum active holds | `3` |
-| `HoldPolicy:PickupWindowDays` | Hold pickup window | `3` |
-| `FinePolicy:DailyOverdueRate` | Daily overdue fine | `5.00` |
-| `FinePolicy:MaxFinePerItem` | Fine cap per item | `200.00` |
-| `FinePolicy:Currency` | Fine currency | `INR` |
+| `LoanPolicy:LoanPeriodDays` | Default borrow duration (days) | `14` |
+| `LoanPolicy:MaxItemsPerMember` | Maximum open borrows per member | `5` |
+| `LoanPolicy:MaxRenewals` | Maximum renewals per borrow | `2` |
+| `HoldPolicy:MaxActiveHoldsPerMember` | Maximum active holds per member | `3` |
+| `HoldPolicy:PickupWindowDays` | Hold pickup window (days) | `3` |
+| `FinePolicy:DailyOverdueRate` | Daily overdue rate | `5.00` |
+| `FinePolicy:MaxFinePerItem` | Maximum fine per item | `200.00` |
+| `FinePolicy:Currency` | Fine currency code | `INR` |
 
-Environment variables can override JSON settings using the double-underscore convention, for example:
+Override any setting with double-underscore environment variables:
 
 ```text
 Jwt__SigningKey
@@ -334,29 +331,29 @@ FinePolicy__Currency
 
 ### Development settings
 
-`appsettings.Development.json` defines the local PostgreSQL connection and a development `SuperAdminKey`. Move `SuperAdminKey` and `Jwt:SigningKey` to `dotnet user-secrets` or environment variables, and **never** use development keys in production.
+`appsettings.Development.json` configures local PostgreSQL defaults and a development `SuperAdminKey`. Keep production `SuperAdminKey` and `Jwt:SigningKey` values in a secret manager or environment variables, and never reuse development keys in production.
 
 ### Tenant resolution
 
-The API resolves tenants in this order:
+The API resolves the active tenant in order:
 
-1. Subdomain from a hostname such as `central.localhost` or `riverside.example.com`
-2. `X-Tenant` request header (Development fallback only â€” **disabled in production**, where subdomain resolution is required)
+1. Hostname subdomain (for example `central.localhost` or `riverside.example.com`)
+2. `X-Tenant` request header (enabled in Development; disabled in Production where subdomain routing is required)
 
-The Angular tenant interceptor sends the current route tenant through `X-Tenant` during local development.
+In the Angular client, users select their workspace on `/login` (`TenantService`), and `tenantInterceptor` attaches `X-Tenant` to API requests.
 
 ## Demo Accounts
 
-> **Important:** Seeding only runs in `Development` (immediately after automatic EF Core migrations complete) and **must never** run against a production or shared database.
+> **Important:** Seeding runs only in `Development` after migrations finish and must not be enabled against a production database.
 
-Development seeds two tenants:
+Development seeds two workspaces accessible from `https://localhost:52403/login`:
 
-| Tenant | Subdomain | URL |
-| --- | --- | --- |
-| Central City Library | `central` | `https://localhost:52403/central/login` |
-| Riverside Library | `riverside` | `https://localhost:52403/riverside/login` |
+| Workspace | Subdomain / `X-Tenant` |
+| --- | --- |
+| Central City Library | `central` |
+| Riverside Library | `riverside` |
 
-For each tenant, the following accounts are created with password `Password123`:
+Each workspace is seeded with password `Password123`:
 
 | Role | Email pattern |
 | --- | --- |
@@ -364,30 +361,23 @@ For each tenant, the following accounts are created with password `Password123`:
 | Librarian | `librarian@<tenant>.org` |
 | Member | `member@<tenant>.org` |
 
-Examples:
-
-- `admin@central.org`
-- `librarian@riverside.org`
-- `member@central.org`
-
-Additional seeded member accounts include `phoenix@<tenant>.org` and `lana@<tenant>.org`, both with password `Password123`.
+Examples: `admin@central.org`, `librarian@riverside.org`, `member@central.org`. Additional seeded member logins include `phoenix@<tenant>.org` and `lana@<tenant>.org` (password `Password123`).
 
 ## Running the Application
 
 ### Visual Studio
 
-Open `LibraryManagement.slnx` and run the solution. The repository includes launch profiles for the API and Angular client.
+Open `LibraryManagement.slnx` and choose one of the configured launch profiles:
 
-Available compound profiles include:
-
-- `Full stack with Chrome` â€” starts the ASP.NET Core API and Angular dev server, then opens Chrome.
-- `Full stack with Edge` â€” starts the ASP.NET Core API and Angular dev server, then opens Edge.
-- `Server only` â€” starts only the ASP.NET Core API.
-- `Angular client only` â€” starts only the Angular dev server (which proxies `/api/*` to the API via `proxy.conf.js`).
+- `Full stack with Chrome` - starts the ASP.NET Core API and Angular dev server, then opens Chrome.
+- `Full stack with Edge` - starts the ASP.NET Core API and Angular dev server, then opens Edge.
+- `Server only` - starts only the ASP.NET Core API.
+- `Angular client only` - starts only the Angular dev server (proxying `/api/*` via `proxy.conf.js`).
 
 ### API only
 
 ```powershell
+New-Item -ItemType Directory -Force -Path LibraryManagement.Server/wwwroot | Out-Null
 dotnet run --project LibraryManagement.Server --launch-profile https
 ```
 
@@ -405,62 +395,65 @@ cd librarymanagement.client
 npm run build
 ```
 
-Build output is written to `librarymanagement.client/dist/librarymanagement.client/browser`.
+Production assets are emitted to `librarymanagement.client/dist/librarymanagement.client/browser`.
 
 ## Available Routes
 
-| Route | Purpose |
-| --- | --- |
-| `/<tenant>/login` | Authentication |
-| `/<tenant>/overview` | Dashboard and operational overview |
-| `/<tenant>/catalog` | Book catalog and inventory |
-| `/<tenant>/members` | Member management |
-| `/<tenant>/circulation` | Loan issue and return operations |
-| `/<tenant>/holds` | Hold management |
-| `/<tenant>/fines` | Fine management |
-| `/<tenant>/settings` | Tenant settings |
-| `/<tenant>/help` | Help placeholder |
+| Route | Required Permission | Purpose |
+| --- | --- | --- |
+| `/login` | Public | Workspace selection, sign-in, and member registration |
+| `/overview` | Authenticated | Operational dashboard, member portal summary, and announcements |
+| `/catalog` | `books.view` | Book catalog, ISBN lookup, cover uploads, and physical copy management |
+| `/members` | `members.view` | Member directory, profile editing, history, and account deletion |
+| `/circulation` | `loans.issue` | Borrow issuance, renewals, and returns |
+| `/holds` | `holds.place` | Hold queue management and hold placement on borrowed titles |
+| `/fines` | `fines.view` | Overdue, lost, and damaged fine tracking, payments, and waivers |
+| `/reports` | `reports.view` | Circulation, overdue, fine collection, and member growth analytics |
+| `/audit` | `audit.view` | Filterable, hash-chained audit trail inspector |
+| `/settings` | `tenant.manage` | Borrowing, hold, and fine policy configuration |
 
-Frontend routes use permission guards. A user may be authenticated but will not see or open pages whose required permission was not issued to their role.
+Routes are protected by `permissionGuard`; navigation items and actions hidden or restricted by permission are also enforced by `[Authorize(Policy = ...)]` on the API.
 
 ## API Overview
 
-Authentication and account routes are available under `/api/auth`:
+Authentication routes under `/api/auth`:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `POST` | `/api/auth/register` | Register a member |
-| `POST` | `/api/auth/login` | Login and receive tokens |
-| `POST` | `/api/auth/refresh` | Rotate refresh token |
+| `POST` | `/api/auth/register` | Register a member account |
+| `POST` | `/api/auth/login` | Sign in and receive access + refresh tokens |
+| `POST` | `/api/auth/refresh` | Rotate a refresh token |
 | `POST` | `/api/auth/logout` | Revoke a refresh token |
-| `POST` | `/api/auth/forgot-password` | Request password reset |
-| `POST` | `/api/auth/reset-password` | Reset password |
-| `GET` | `/api/auth/me` | Get authenticated user identity |
+| `POST` | `/api/auth/forgot-password` | Generate a password reset token |
+| `POST` | `/api/auth/reset-password` | Reset password with token |
+| `POST` | `/api/auth/change-password` | Change password for the signed-in user |
+| `GET` | `/api/auth/me` | Return current user profile, roles, and permissions |
 
-Main operational routes include:
+Operational routes:
 
-| Area | Example paths |
+| Area | Endpoints |
 | --- | --- |
-| Tenant | `/api/tenant/current` |
-| Books | `/api/books`, `/api/books/{id}`, `/api/books/{id}/copies`, `/api/books/{id}/cover` |
-| Members | `/api/members`, `/api/members/{id}`, `/api/members/{id}/link-user` |
-| Loans | `/api/loans`, `/api/loans/{id}/return`, `/api/loans/{id}/renew`, `/api/loans/overdue` |
-| Holds | `/api/holds`, `/api/holds/{id}`, `/api/books/{id}/holds` |
-| Fines | `/api/fines`, `/api/members/{id}/fines`, `/api/fines/{id}/payments` |
-| Member portal | `/api/me/summary`, `/api/me/borrows`, `/api/me/notices`, `/api/me/profile/otp` |
-| Policies | `/api/circulation/policy` |
-| Administration | `/api/admin/tenants`, `/api/admin/users/{id}/roles` |
+| Tenant & Dashboard | `GET /api/tenant/list`, `GET /api/tenant/current`, `GET /api/dashboard/counts` |
+| Books & Copies | `GET/POST /api/books`, `GET/PUT/DELETE /api/books/{id}`, `GET /api/books/isbn/{isbn}`, `GET/PUT /api/books/{id}/cover`, `GET /api/books/{id}/copies`, `POST /api/books/{id}/copies/batch`, `POST /api/books/{id}/copies/delete`, `DELETE /api/books/{id}/copies/{copyId}` |
+| Members | `GET/POST /api/members`, `GET/PUT/DELETE /api/members/{id}`, `PATCH /api/members/{id}/status`, `GET/PUT/DELETE /api/me/member-profile` |
+| Circulation | `GET/POST /api/loans`, `POST /api/loans/{id}/return`, `POST /api/loans/{id}/renew`, `GET /api/loans/overdue`, `GET /api/members/{id}/loans`, `GET/PUT /api/circulation/policy` |
+| Holds | `GET/POST /api/holds`, `DELETE /api/holds/{id}` |
+| Fines | `GET /api/fines`, `GET /api/members/{id}/fines`, `POST /api/fines/lost`, `POST /api/fines/damaged`, `POST /api/fines/{id}/payments`, `POST /api/fines/{id}/waive` |
+| Member Portal & Announcements | `GET /api/me/summary`, `GET /api/me/borrows`, `POST /api/me/borrows/{id}/renew-request`, `GET /api/me/notices`, `GET/POST /api/announcements`, `DELETE /api/announcements/{id}` |
+| Reports | `GET /api/reports/borrows-per-month`, `GET /api/reports/most-borrowed`, `GET /api/reports/overdue-by-member`, `GET /api/reports/fines-collected-per-month`, `GET /api/reports/new-members-per-month` |
+| Audit | `GET /api/audit`, `GET /api/audit/options` |
+| Super Admin | `GET/POST /api/admin/tenants`, `PATCH /api/admin/tenants/{id}/active` |
 
-The API includes health at `/health`. In Development, OpenAPI is exposed at `/openapi/v1.json`.
+Health is exposed at `/health`, and OpenAPI is served at `/openapi/v1.json` in Development.
 
-Tenant-specific API requests should include:
+Authenticated tenant requests include:
 
 ```text
 X-Tenant: central
 Authorization: Bearer <access-token>
 ```
 
-Super-admin tenant operations can use `X-Super-Admin-Key` for routes that support key authentication.
+Super-admin tenant management endpoints authenticate with `X-Super-Admin-Key`.
 
 ## Testing
 
@@ -470,33 +463,33 @@ Run all .NET tests:
 dotnet test LibraryManagement.slnx
 ```
 
-Run only the test project:
+Run the test project directly:
 
 ```powershell
 dotnet test LibraryManagement.Tests/LibraryManagement.Tests.csproj
 ```
 
-Run Angular tests:
+Run Angular unit tests:
 
 ```powershell
 cd librarymanagement.client
 npm test
 ```
 
-The existing tenant isolation tests verify that:
+The xUnit suite in `LibraryManagement.Tests` covers:
 
-- Querying as one tenant does not return another tenant's data.
-- Saving an entity with another tenant's ID is rejected.
+- **Tenant isolation (`TenantIsolationTests`):** Verifies global query filters prevent cross-tenant reads and `SaveChanges` blocks cross-tenant writes.
+- **Audit integrity (`AuditLogTests`):** Verifies field-level JSON diff generation, SHA-256 hash-chain continuity across updates, and rejection of any modification or deletion of `AuditEntry` rows.
 
 ## Build for Production
 
-Build the complete solution:
+Publish the ASP.NET Core API:
 
 ```powershell
 dotnet publish LibraryManagement.Server/LibraryManagement.Server.csproj -c Release -o publish
 ```
 
-Build the Angular client separately when needed:
+Build the Angular SPA:
 
 ```powershell
 cd librarymanagement.client
@@ -505,92 +498,72 @@ npm run build
 
 Production deployment checklist:
 
-- Use HTTPS and valid certificates.
+- Enforce HTTPS with valid TLS certificates.
 - Set `ASPNETCORE_ENVIRONMENT=Production`.
-- Set a strong `Jwt:SigningKey` and `SuperAdminKey` via environment variables or a secret manager (never use `appsettings.Development.json` values).
-- Set a dedicated PostgreSQL connection string and password.
-- Pending EF Core migrations run automatically on startup (ensure the configured database user has schema migration permissions, or run `dotnet ef database update` during CI/CD).
-- Serve the Angular production build (`ng build`) from the **same host** (copying/publishing the SPA output into the API's `wwwroot`). In local development, the Angular dev server proxies `/api/*` to the API via `proxy.conf.js`.
-- Ensure `LibraryManagement.Server/storage` (used for local book cover uploads) is gitignored and backed up via a persistent volume or external storage in production.
-- Configure subdomain DNS for every tenant (`X-Tenant` header fallback is disabled in production).
-- Restrict CORS and forwarded-host/proxy settings as appropriate.
+- Configure strong `Jwt:SigningKey` and `SuperAdminKey` secrets via environment variables or a managed secret store.
+- Provide a dedicated PostgreSQL connection string and credentials.
+- Host the Angular production bundle (`dist/librarymanagement.client/browser`) either in the API's `wwwroot` or on a static host (such as Vercel) configured to proxy `/api/*` to the backend.
+- Persist and back up `LibraryManagement.Server/storage` (local book-cover uploads) outside ephemeral container filesystems.
+- Configure tenant subdomain DNS (`X-Tenant` header fallback is disabled in Production) and restrict CORS origins.
 
 ## Security and Tenant Isolation
 
-- Tenant entities implement `ITenantOwned`.
-- `TenantResolutionMiddleware` resolves an active tenant and sets `TenantContext`.
-- EF Core global query filters restrict tenant-owned reads.
-- `LibraryDbContext.SaveChangesAsync` rejects cross-tenant writes and assigns empty tenant IDs to the current tenant.
-- ASP.NET Core Identity users are unique within a tenant.
-- JWTs include tenant, role, and permission claims.
-- Refresh tokens are stored and revocable.
-- Password resets are logged only in Development.
+- Tenant-scoped entities implement `ITenantOwned` and are filtered automatically by EF Core global query filters.
+- `TenantResolutionMiddleware` validates that the resolved tenant exists and is active before populating `TenantContext`.
+- `LibraryDbContext` stamps `CurrentTenantId` on new entities and throws on cross-tenant updates or deletes.
+- `AuditEntry` records are append-only (`EnforceAuditImmutability()`) and linked per tenant via SHA-256 hashes.
+- Book cover downloads require `books.view` authorization (`[Authorize(Policy = Permissions.BooksView)]`) and validate tenant-prefixed storage paths to prevent path traversal.
+- ASP.NET Core Identity usernames and emails are unique per tenant, and JWTs embed tenant, role, and permission claims.
 
 ## Troubleshooting
 
+### `DirectoryNotFoundException` for `LibraryManagement.Server\wwwroot` on startup
+
+When running `dotnet run --project LibraryManagement.Server` directly without publishing the Angular build into `wwwroot`, create the folder once after building:
+
+```powershell
+New-Item -ItemType Directory -Force -Path LibraryManagement.Server/wwwroot | Out-Null
+```
+
 ### The API cannot connect to PostgreSQL
 
-- Confirm PostgreSQL is running.
-- Confirm the database exists.
-- Confirm the username and password.
-- Verify `Database:Password` or `ConnectionStrings:DefaultConnection`.
-- If PostgreSQL is running in a container or remote host, update the host and port.
+- Verify PostgreSQL is running and the `librarymanagement` database exists.
+- Check `Database:Password` in user secrets or `ConnectionStrings__DefaultConnection` in environment variables.
 
 ### JWT authentication fails at startup
 
-Set `Jwt:SigningKey` using user secrets or an environment variable. Use a value long enough to provide a strong symmetric signing key.
+Configure `Jwt:SigningKey` (32+ characters) via `dotnet user-secrets` or `Jwt__SigningKey`.
 
-### A tenant returns `Tenant not found`
+### Requests return `Tenant not found`
 
-- Confirm the tenant exists and is active.
-- Use `central` or `riverside` for the seeded tenants.
-- For localhost testing, provide `X-Tenant: central` or `X-Tenant: riverside`.
-- Subdomain resolution also works through hostnames such as `central.localhost`.
+- Confirm the workspace (`central` or `riverside`) exists and is active.
+- Check that `X-Tenant` is sent in Development or that a valid tenant subdomain is used.
 
-### Angular cannot call the API
+### PowerShell blocks `npm.ps1`
 
-- Confirm the API is running on one of the configured launch URLs.
-- Confirm the Angular development proxy is targeting the same API.
-- If starting the server and client separately, verify `ASPNETCORE_HTTPS_PORT` or `ASPNETCORE_URLS`.
-- Confirm `X-Tenant` is present for tenant-scoped API calls.
-
-### PowerShell reports that `npm.ps1` cannot be loaded
-
-This occurs when PowerShell script execution is disabled. Allow locally created npm scripts for the current Windows user:
+Allow local scripts for your Windows user account:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
-For a temporary fix that applies only to the current terminal:
+Or bypass for the current PowerShell session only:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 ```
 
-Close and reopen PowerShell, then run npm from the Angular project directory:
-
-```powershell
-cd librarymanagement.client
-npm start
-```
-
-### EF migrations cannot be found
-
-Install `dotnet-ef` and run migration commands from the repository root. Use the repository project for migrations and the server project as the startup project.
-
 ### Password reset token is not emailed
 
-Password reset delivery is not implemented. In Development, the reset token is written to the API logs. Copy it from the console and use `/api/auth/reset-password`.
+Email delivery is not configured; in Development, password reset tokens are written to the API console log for testing against `POST /api/auth/reset-password`.
 
 ## Contributing
 
 1. Create a feature branch.
-2. Keep changes scoped to one feature or bug fix.
-3. Add or update migrations for EF Core model changes.
-4. Add focused .NET or Angular tests.
-5. Run the relevant test project and production builds.
-6. Open a pull request with setup and verification notes.
+2. Keep pull requests focused on a single feature or fix.
+3. Add EF Core migrations when modifying persisted entity schemas.
+4. Add or update xUnit / Vitest tests and verify `ng build` and `dotnet test` pass.
+5. Open a pull request summarizing setup or verification steps.
 
 ## License
 
